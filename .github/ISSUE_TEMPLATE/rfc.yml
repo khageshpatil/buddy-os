@@ -1,0 +1,75 @@
+name: 📋 RFC (Request for Comments)
+description: Propose a significant architectural or design change
+title: "[RFC]: "
+labels: ["rfc", "discussion"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## RFC Process
+
+        RFCs are for **significant changes** that affect architecture, public APIs, or cross-module behavior. For small features, use the Feature Request template instead.
+
+        RFCs will be discussed publicly before implementation begins.
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One paragraph explanation of the proposal.
+    validations:
+      required: true
+
+  - type: textarea
+    id: motivation
+    attributes:
+      label: Motivation
+      description: Why should we do this? What problem does it solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: design
+    attributes:
+      label: Detailed Design
+      description: |
+        Explain the design in detail. Include:
+        - API changes
+        - Data model changes
+        - Module interactions
+        - Code examples
+        - Diagrams (if helpful)
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: What other designs were considered? Why were they rejected?
+    validations:
+      required: true
+
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact
+      description: |
+        - Which modules are affected?
+        - Are there breaking changes?
+        - What are the performance implications?
+        - What are the security implications?
+    validations:
+      required: true
+
+  - type: textarea
+    id: implementation
+    attributes:
+      label: Implementation Plan
+      description: How would this be implemented? What's the rough timeline?
+
+  - type: textarea
+    id: risks
+    attributes:
+      label: Risks and Open Questions
+      description: What could go wrong? What needs more investigation?

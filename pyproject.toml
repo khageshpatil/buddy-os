@@ -1,0 +1,216 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "buddy-os"
+version = "0.1.0"
+description = "An open-source AI Operating System — persistent, voice-first, local-first, privacy-first."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.12"
+authors = [
+    { name = "Khagesh Patil", email = "khagesh@buddy-os.dev" },
+]
+keywords = ["ai", "agent", "assistant", "operating-system", "mcp", "voice", "memory"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: Apache Software License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Software Development :: Libraries :: Application Frameworks",
+    "Typing :: Typed",
+]
+
+dependencies = [
+    # ── Core Framework ──────────────────────────────────────
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.7.0",
+
+    # ── Async & Concurrency ────────────────────────────────
+    "anyio>=4.8.0",
+    "httpx>=0.28.0",
+
+    # ── Database ───────────────────────────────────────────
+    "sqlalchemy[asyncio]>=2.0.36",
+    "asyncpg>=0.30.0",
+    "alembic>=1.14.0",
+
+    # ── Cache & Messaging ──────────────────────────────────
+    "redis[hiredis]>=5.2.0",
+
+    # ── AI / LLM ───────────────────────────────────────────
+    "litellm>=1.55.0",
+    "tiktoken>=0.8.0",
+
+    # ── Embeddings & Vector ────────────────────────────────
+    "numpy>=2.1.0",
+
+    # ── Configuration ──────────────────────────────────────
+    "tomli>=2.2.0; python_version < '3.12'",
+    "rich>=13.9.0",
+    "click>=8.1.0",
+
+    # ── Observability ──────────────────────────────────────
+    "structlog>=24.4.0",
+    "opentelemetry-api>=1.29.0",
+    "opentelemetry-sdk>=1.29.0",
+]
+
+[project.optional-dependencies]
+voice = [
+    "livekit>=0.17.0",
+    "livekit-agents>=0.12.0",
+    "sounddevice>=0.5.0",
+]
+graph = [
+    "neo4j>=5.27.0",
+]
+local-llm = [
+    "ollama>=0.4.0",
+]
+desktop = [
+    # Tauri frontend dependencies managed by npm in apps/desktop/
+]
+dev = [
+    # ── Testing ────────────────────────────────────────────
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
+    "pytest-xdist>=3.5.0",
+    "pytest-timeout>=2.3.0",
+    "hypothesis>=6.115.0",
+    "faker>=33.0.0",
+    "respx>=0.22.0",
+
+    # ── Quality ────────────────────────────────────────────
+    "ruff>=0.8.0",
+    "mypy>=1.13.0",
+    "pre-commit>=4.0.0",
+
+    # ── Documentation ──────────────────────────────────────
+    "mkdocs>=1.6.0",
+    "mkdocs-material>=9.5.0",
+    "mkdocstrings[python]>=0.27.0",
+
+    # ── Development ────────────────────────────────────────
+    "ipython>=8.30.0",
+    "watchfiles>=1.0.0",
+]
+all = [
+    "buddy-os[voice,graph,local-llm,dev]",
+]
+
+[project.urls]
+Homepage = "https://github.com/khageshpatil/buddy-os"
+Documentation = "https://buddy-os.dev/docs"
+Repository = "https://github.com/khageshpatil/buddy-os"
+Issues = "https://github.com/khageshpatil/buddy-os/issues"
+Changelog = "https://github.com/khageshpatil/buddy-os/blob/main/CHANGELOG.md"
+
+[project.scripts]
+buddy = "buddy.cli:main"
+
+# ── Hatch Build ────────────────────────────────────────────
+[tool.hatch.build.targets.wheel]
+packages = ["src/buddy"]
+
+# ── Ruff (Linter + Formatter) ──────────────────────────────
+[tool.ruff]
+src = ["src"]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = [
+    "E",     # pycodestyle errors
+    "W",     # pycodestyle warnings
+    "F",     # pyflakes
+    "I",     # isort
+    "N",     # pep8-naming
+    "UP",    # pyupgrade
+    "B",     # flake8-bugbear
+    "SIM",   # flake8-simplify
+    "TCH",   # type-checking imports
+    "RUF",   # ruff-specific rules
+    "ASYNC", # flake8-async
+    "S",     # flake8-bandit (security)
+    "T20",   # flake8-print
+    "PT",    # flake8-pytest-style
+    "LOG",   # flake8-logging
+]
+ignore = [
+    "S101",  # allow assert in tests
+    "B008",  # allow function calls in defaults (FastAPI Depends)
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["buddy"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "T20"]
+
+# ── MyPy ───────────────────────────────────────────────────
+[tool.mypy]
+python_version = "3.12"
+strict = true
+warn_return_any = true
+warn_unused_configs = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+check_untyped_defs = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = "tests.*"
+disallow_untyped_defs = false
+
+# ── Pytest ─────────────────────────────────────────────────
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = [
+    "-ra",
+    "--strict-markers",
+    "--strict-config",
+    "-v",
+]
+markers = [
+    "unit: Unit tests (fast, no external deps)",
+    "integration: Integration tests (require infrastructure)",
+    "e2e: End-to-end tests (full system)",
+    "chaos: Chaos/fault injection tests",
+    "slow: Tests that take > 10 seconds",
+    "benchmark: Performance benchmarks",
+]
+filterwarnings = [
+    "error",
+    "ignore::DeprecationWarning:httpx.*",
+]
+
+# ── Coverage ───────────────────────────────────────────────
+[tool.coverage.run]
+source = ["src/buddy"]
+branch = true
+omit = [
+    "src/buddy/__main__.py",
+    "*/migrations/*",
+]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+skip_empty = true
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "if __name__ ==",
+    "@overload",
+    "raise NotImplementedError",
+    "\\.\\.\\.",
+]
