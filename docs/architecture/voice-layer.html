@@ -1,0 +1,825 @@
+<title>Buddy Architecture</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* Layout: one reading column (68ch prose) with wider figures and tables; the five Buddy UI state colours double as the diagram encoding. */
+:root {
+  --bg: #f5f7fa; --surface: #ffffff; --fg: #141a22; --muted: #586274; --line: #d8dee7; --code: #edf1f6;
+  --hear: #1d7f47; --think: #9a6200; --talk: #155fb8; --work: #a02f98; --sleep: #46698d;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0d1117; --surface: #141a22; --fg: #e5e9ef; --muted: #98a2b1; --line: #29313c; --code: #1a212b;
+  --hear: #4fc983; --think: #e3b04a; --talk: #63aaff; --work: #e27fda; --sleep: #85a7cb; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0d1117; --surface: #141a22; --fg: #e5e9ef; --muted: #98a2b1; --line: #29313c; --code: #1a212b;
+  --hear: #4fc983; --think: #e3b04a; --talk: #63aaff; --work: #e27fda; --sleep: #85a7cb; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--body); }
+.wrap { max-width: 1000px; margin: 0 auto; padding-block: 40px 80px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3, h4 { font-family: var(--display); text-wrap: balance; line-height: 1.15; }
+h1 { font-size: clamp(2.6rem, 7vw, 4.2rem); margin: 0; letter-spacing: -0.02em; }
+h2 { font-size: 2rem; margin: 4rem 0 0.4rem; padding-top: 1.2rem; border-top: 2px solid var(--fg); }
+h3 { font-size: 1.35rem; margin: 2.6rem 0 0.5rem; }
+h4 { font-size: 1.05rem; margin: 1.6rem 0 0.3rem; }
+p, li { max-width: 72ch; }
+p { margin: 0.6rem 0; }
+ul { padding-left: 1.2rem; }
+li { margin: 0.25rem 0; }
+a { color: var(--talk); }
+code, kbd { font-family: var(--mono); font-size: 0.86em; background: var(--code); padding: 0.1em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+.lede { font-size: 1.15rem; color: var(--muted); max-width: 60ch; }
+.eyebrow { font: 600 0.75rem/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); }
+.kicker { font: 600 0.75rem/1 var(--mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--muted); margin-top: 4rem; }
+.kicker + h2 { margin-top: 0.5rem; }
+
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 32px; align-items: center; }
+.hero > * { min-width: 0; }
+.face { font: 15px/1.25 var(--mono); color: var(--hear); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 10px; padding: 18px 22px; margin: 0; white-space: pre; }
+.face .state { color: var(--muted); font-size: 12px; }
+@media (max-width: 720px) { .hero { grid-template-columns: 1fr; } .face { justify-self: start; } }
+
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin: 28px 0 0; }
+.facts div { border-top: 2px solid var(--line); padding-top: 10px; }
+.facts dt { font: 600 0.72rem/1.2 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.facts dd { margin: 4px 0 0; font-weight: 600; }
+
+nav.toc { margin: 32px 0 0; display: flex; flex-wrap: wrap; gap: 8px 18px; font: 600 0.85rem/1.4 var(--mono); }
+nav.toc a { color: var(--fg); text-decoration: none; border-bottom: 1px solid var(--line); }
+nav.toc a:hover { border-color: var(--fg); }
+
+figure { margin: 1.4rem 0; }
+.scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
+.scroll svg { display: block; width: 100%; min-width: 640px; height: auto; color: var(--fg); font-family: var(--mono); }
+figcaption { color: var(--muted); font-size: 0.92rem; margin-top: 0.6rem; max-width: 80ch; }
+
+svg .box { fill: var(--surface); stroke: currentColor; stroke-width: 1.2; }
+svg .t { fill: currentColor; font-size: 13px; font-weight: 600; }
+svg .s { fill: var(--muted); font-size: 11px; }
+svg .lbl { fill: var(--muted); font-size: 11px; }
+svg .edge { stroke: currentColor; stroke-width: 1.3; fill: none; }
+svg .hear { stroke: var(--hear); } svg .think { stroke: var(--think); } svg .talk { stroke: var(--talk); } svg .work { stroke: var(--work); }
+svg .f-hear { fill: var(--hear); } svg .f-think { fill: var(--think); } svg .f-talk { fill: var(--talk); } svg .f-work { fill: var(--work); }
+svg .f-sleep { fill: var(--sleep); } svg .f-muted { fill: var(--muted); } svg .f-fg { fill: currentColor; }
+svg .zone { fill: none; stroke: var(--muted); stroke-dasharray: 5 4; stroke-width: 1.2; }
+svg .zone-work { fill: none; stroke: var(--work); stroke-dasharray: 5 4; stroke-width: 1.2; }
+svg .life { stroke: var(--line); stroke-dasharray: 4 4; stroke-width: 1.2; }
+svg .on-bar { fill: var(--bg); font-size: 11px; font-weight: 600; }
+svg .grid { stroke: var(--line); stroke-width: 1; }
+
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font: 600 0.72rem/1.3 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+td.num { text-align: right; font-family: var(--mono); white-space: nowrap; }
+td.k { font-family: var(--mono); font-size: 0.85rem; white-space: nowrap; }
+tr.pick td { font-weight: 600; }
+.pill { font: 600 0.72rem/1 var(--mono); padding: 3px 7px; border-radius: 999px; border: 1px solid currentColor; white-space: nowrap; }
+.pill.hear { color: var(--hear); } .pill.think { color: var(--think); } .pill.talk { color: var(--talk); } .pill.work { color: var(--work); } .pill.sleep { color: var(--sleep); }
+
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px 32px; }
+.cols > * { min-width: 0; }
+.mod { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 4px 18px 12px; margin: 1rem 0; }
+.mod h4 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.mod h4 code { font-size: 0.85rem; }
+.mod dl { display: grid; grid-template-columns: minmax(110px, max-content) minmax(0, 1fr); gap: 6px 16px; margin: 0.6rem 0; }
+.mod dt { font: 600 0.72rem/1.6 var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.mod dd { margin: 0; }
+@media (max-width: 560px) { .mod dl { grid-template-columns: 1fr; } }
+.issue { border-left: 3px solid var(--think); padding: 2px 0 2px 14px; margin: 1rem 0; }
+.issue h4 { margin: 0 0 0.2rem; }
+pre.cmd { font: 13px/1.5 var(--mono); background: var(--code); padding: 12px 14px; border-radius: 8px; overflow-x: auto; margin: 0.6rem 0; }
+footer { margin-top: 4rem; color: var(--muted); font-size: 0.85rem; border-top: 1px solid var(--line); padding-top: 1rem; }
+:focus-visible { outline: 2px solid var(--talk); outline-offset: 2px; }
+</style>
+
+<div class="wrap">
+
+<header class="hero">
+  <div>
+    <div class="eyebrow">Voice layer for Claude · Windows · Pipecat 1.18</div>
+    <h1>Buddy</h1>
+    <p class="lede">Say “Hey Buddy”, talk, and it answers out loud. Anything that needs real work goes to Claude Code, which runs in the background while you keep talking. Everything runs on your Claude Pro login, with speech handled locally on your CPU.</p>
+  </div>
+<pre class="face" aria-label="Buddy's ASCII face in its listening state">            o
+            |
+     .-------------.
+    /               \
+  ▐█|   (O)   (O)   |█▌
+  ▐█|               |█▌
+  ▐█|      (_)      |█▌
+    \_______________/
+       |_|     |_|
+<span class="state">        hearing you</span></pre>
+</header>
+
+<dl class="facts">
+  <div><dt>Voice brain</dt><dd>Claude Haiku 5.5, through Claude Code</dd></div>
+  <div><dt>Does the work</dt><dd>Claude Code, Opus 5.5, in the background</dd></div>
+  <div><dt>Billing</dt><dd>Your Claude Pro plan; no API key</dd></div>
+  <div><dt>Reply starts</dt><dd>~2.7 s typical (was ~3.5 s)</dd></div>
+</dl>
+
+<nav class="toc" aria-label="Contents">
+  <a href="#hld">High-level design</a>
+  <a href="#lld">Low-level design</a>
+  <a href="#measurements">Measurements</a>
+  <a href="#research">What was considered</a>
+  <a href="#issues">Known issues</a>
+  <a href="#run">Files and running</a>
+</nav>
+
+<!-- ============================== HLD ============================== -->
+<div class="kicker">Part one</div>
+<h2 id="hld">High-level design</h2>
+
+<h3>Goals, constraints and non-goals</h3>
+<div class="cols">
+  <div>
+    <h4>Goals</h4>
+    <ul>
+      <li>Talk to Claude hands-free and hear answers out loud, JARVIS-style.</li>
+      <li>Get real work done: Claude Code edits, runs and researches while you talk.</li>
+      <li>Keep the wait between your last word and Buddy's first word as short as possible.</li>
+      <li>Never let a long task block the conversation.</li>
+      <li>Ask out loud before anything risky runs.</li>
+    </ul>
+  </div>
+  <div>
+    <h4>Constraints</h4>
+    <ul>
+      <li>Claude only through your Claude Pro login; no API key, no separate bill.</li>
+      <li>Windows 11, Ryzen 5 5600H CPU; speech must run locally without a GPU.</li>
+      <li>Claude has no speech API, so speech is converted to text and back.</li>
+      <li>Pro usage limits are shared between talking and tasks.</li>
+    </ul>
+    <h4>Non-goals</h4>
+    <ul>
+      <li>Multiple users, remote access, or a phone app.</li>
+      <li>Talking over Buddy by voice while it speaks (press <kbd>space</kbd>).</li>
+      <li>Speech in languages other than English.</li>
+    </ul>
+  </div>
+</div>
+
+<h3>System context</h3>
+<p>Buddy is one Python process on your PC. It starts Claude Code as child processes: one long-lived session for the voice, and one per task. Those talk to Anthropic with your login.</p>
+<figure>
+  <div class="scroll">
+  <svg viewBox="0 0 1040 372" role="img" aria-label="Context: you speak to the mic and hear the speaker; the Buddy process sits between the audio devices and two kinds of Claude Code child processes, which reach Claude models at Anthropic with your login; task sessions act on your projects; Buddy opens browser tabs and apps directly.">
+    <defs><marker id="c-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+    <rect class="zone" x="8" y="26" width="822" height="338" rx="14"/>
+    <text class="lbl" x="20" y="44">this PC</text>
+
+    <g style="color: var(--hear)"><rect class="box" x="20" y="142" width="120" height="56" rx="8"/></g>
+    <text class="t" x="80" y="166" text-anchor="middle">You</text><text class="s" x="80" y="183" text-anchor="middle">voice</text>
+
+    <rect class="box" x="175" y="142" width="140" height="56" rx="8"/>
+    <text class="t" x="245" y="166" text-anchor="middle">Mic + speaker</text><text class="s" x="245" y="183" text-anchor="middle">Bluetooth speaker</text>
+
+    <g style="color: var(--think)"><rect class="box" x="355" y="95" width="200" height="150" rx="10"/></g>
+    <text class="t" x="455" y="128" text-anchor="middle">Buddy</text>
+    <text class="s" x="455" y="148" text-anchor="middle">python main.py</text>
+    <text class="s" x="455" y="172" text-anchor="middle">Pipecat pipeline</text>
+    <text class="s" x="455" y="188" text-anchor="middle">local speech models</text>
+    <text class="s" x="455" y="204" text-anchor="middle">task manager</text>
+    <text class="s" x="455" y="220" text-anchor="middle">ASCII face</text>
+
+    <g style="color: var(--work)">
+      <rect class="box" x="610" y="50" width="190" height="56" rx="8"/>
+      <rect class="box" x="610" y="190" width="190" height="56" rx="8"/>
+    </g>
+    <text class="t" x="705" y="74" text-anchor="middle">Claude Code · voice</text><text class="s" x="705" y="91" text-anchor="middle">1 session, Haiku 5.5</text>
+    <text class="t" x="705" y="214" text-anchor="middle">Claude Code · tasks</text><text class="s" x="705" y="231" text-anchor="middle">1 session per task, Opus 5.5</text>
+
+    <rect class="box" x="610" y="292" width="190" height="52" rx="8"/>
+    <text class="t" x="705" y="314" text-anchor="middle">Your projects</text><text class="s" x="705" y="331" text-anchor="middle">D:\Projects · shell · git</text>
+
+    <rect class="box" x="355" y="292" width="200" height="52" rx="8"/>
+    <text class="t" x="455" y="314" text-anchor="middle">Browser and apps</text><text class="s" x="455" y="331" text-anchor="middle">opened directly</text>
+
+    <rect class="box" x="860" y="122" width="168" height="72" rx="8"/>
+    <text class="t" x="944" y="148" text-anchor="middle">Claude models</text><text class="s" x="944" y="165" text-anchor="middle">Anthropic</text><text class="s" x="944" y="181" text-anchor="middle">your Pro login</text>
+
+    <line class="edge" x1="142" y1="170" x2="173" y2="170" marker-start="url(#c-ah)" marker-end="url(#c-ah)"/>
+    <line class="edge" x1="317" y1="170" x2="353" y2="170" marker-start="url(#c-ah)" marker-end="url(#c-ah)"/>
+    <text class="lbl" x="335" y="162" text-anchor="middle">audio</text>
+    <line class="edge work" x1="557" y1="132" x2="608" y2="84" marker-start="url(#c-ah)" marker-end="url(#c-ah)"/>
+    <text class="lbl" x="566" y="98">turns</text>
+    <line class="edge work" x1="557" y1="214" x2="608" y2="218" marker-start="url(#c-ah)" marker-end="url(#c-ah)"/>
+    <text class="lbl" x="582" y="208" text-anchor="middle">tasks</text>
+    <line class="edge" x1="455" y1="247" x2="455" y2="290" marker-end="url(#c-ah)"/>
+    <text class="lbl" x="463" y="272">open_target</text>
+    <line class="edge work" x1="705" y1="248" x2="705" y2="290" marker-end="url(#c-ah)"/>
+    <text class="lbl" x="713" y="272">edits, runs</text>
+    <line class="edge" x1="802" y1="80" x2="858" y2="140" marker-end="url(#c-ah)"/>
+    <line class="edge" x1="802" y1="216" x2="858" y2="178" marker-end="url(#c-ah)"/>
+    <text class="lbl" x="832" y="100">HTTPS</text>
+  </svg>
+  </div>
+  <figcaption>Buddy and both kinds of Claude Code session run on your PC; only the Claude model calls leave it, signed in with the account Claude Code uses. Buddy talks to each Claude Code process over its standard input and output as a JSON stream (the Claude Agent SDK's protocol). Speech never leaves the PC: recognition and the voice are local models.</figcaption>
+</figure>
+
+<h3>The pipeline</h3>
+<p>Inside the Buddy process, audio and text move through a Pipecat pipeline: a chain of processors that pass frames along. The top row hears you, the bottom row speaks.</p>
+
+<figure>
+  <div class="scroll">
+  <svg viewBox="0 0 900 392" role="img" aria-label="Pipeline: microphone, mic gate, streaming speech-to-text and turn taking feed the Claude voice brain; the brain streams words to Pocket TTS, a silence trimmer and the speaker; the brain calls Claude Code for real work and Claude Code reports back.">
+    <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+    <rect class="zone-work" x="694" y="150" width="192" height="232" rx="12"/>
+    <text class="lbl" x="702" y="374" style="fill: var(--work)">your Claude Pro login</text>
+    <g style="color: var(--hear)">
+      <rect class="box" x="20" y="30" width="160" height="56" rx="8"/>
+      <rect class="box" x="250" y="30" width="160" height="56" rx="8"/>
+      <rect class="box" x="480" y="30" width="160" height="56" rx="8"/>
+      <rect class="box" x="710" y="30" width="160" height="56" rx="8"/>
+    </g>
+    <text class="t" x="100" y="54" text-anchor="middle">Microphone</text><text class="s" x="100" y="72" text-anchor="middle">16 kHz</text>
+    <text class="t" x="330" y="54" text-anchor="middle">Mic gate</text><text class="s" x="330" y="72" text-anchor="middle">mutes while Buddy talks</text>
+    <text class="t" x="560" y="54" text-anchor="middle">Speech-to-text</text><text class="s" x="560" y="72" text-anchor="middle">Moonshine, streaming</text>
+    <text class="t" x="790" y="54" text-anchor="middle">Turn taking</text><text class="s" x="790" y="72" text-anchor="middle">“Buddy”? · Smart Turn</text>
+    <line class="edge hear" x1="180" y1="58" x2="248" y2="58" marker-end="url(#ah)"/><text class="lbl" x="214" y="50" text-anchor="middle">audio</text>
+    <line class="edge hear" x1="410" y1="58" x2="478" y2="58" marker-end="url(#ah)"/><text class="lbl" x="444" y="50" text-anchor="middle">audio</text>
+    <line class="edge hear" x1="640" y1="58" x2="708" y2="58" marker-end="url(#ah)"/><text class="lbl" x="674" y="50" text-anchor="middle">text</text>
+    <line class="edge think" x1="790" y1="86" x2="790" y2="168" marker-end="url(#ah)"/><text class="lbl" x="798" y="124">your turn</text>
+    <g style="color: var(--think)"><rect class="box" x="710" y="170" width="160" height="56" rx="8"/></g>
+    <g style="color: var(--talk)">
+      <rect class="box" x="480" y="170" width="160" height="56" rx="8"/>
+      <rect class="box" x="250" y="170" width="160" height="56" rx="8"/>
+      <rect class="box" x="20" y="170" width="160" height="56" rx="8"/>
+    </g>
+    <text class="t" x="790" y="194" text-anchor="middle">Voice brain</text><text class="s" x="790" y="212" text-anchor="middle">Haiku 5.5 · talks only</text>
+    <text class="t" x="560" y="194" text-anchor="middle">Voice</text><text class="s" x="560" y="212" text-anchor="middle">Pocket TTS · “charles”</text>
+    <text class="t" x="330" y="194" text-anchor="middle">Silence trim</text><text class="s" x="330" y="212" text-anchor="middle">drops ~0.15–0.6 s padding</text>
+    <text class="t" x="100" y="194" text-anchor="middle">Speaker</text><text class="s" x="100" y="212" text-anchor="middle">WASAPI · 22 ms buffer</text>
+    <line class="edge talk" x1="710" y1="198" x2="642" y2="198" marker-end="url(#ah)"/><text class="lbl" x="676" y="190" text-anchor="middle">words</text>
+    <line class="edge talk" x1="480" y1="198" x2="412" y2="198" marker-end="url(#ah)"/><text class="lbl" x="446" y="190" text-anchor="middle">audio</text>
+    <line class="edge talk" x1="250" y1="198" x2="182" y2="198" marker-end="url(#ah)"/><text class="lbl" x="216" y="190" text-anchor="middle">audio</text>
+    <g style="color: var(--work)"><rect class="box" x="710" y="296" width="160" height="62" rx="8"/></g>
+    <text class="t" x="790" y="318" text-anchor="middle">Claude Code</text><text class="s" x="790" y="334" text-anchor="middle">Opus 5.5 · background</text><text class="s" x="790" y="349" text-anchor="middle">files · shell · git · web</text>
+    <line class="edge work" x1="770" y1="226" x2="770" y2="294" marker-end="url(#ah)"/><text class="lbl" x="762" y="258" text-anchor="end">start_task</text><text class="lbl" x="762" y="272" text-anchor="end">answer_approval</text>
+    <line class="edge work" x1="810" y1="296" x2="810" y2="228" marker-end="url(#ah)"/><text class="lbl" x="818" y="258">updates,</text><text class="lbl" x="818" y="272">approvals</text>
+    <path class="edge talk" d="M 710 214 C 660 250, 600 250, 560 228" marker-end="url(#ah)" stroke-dasharray="4 3"/>
+    <text class="lbl" x="640" y="262" text-anchor="middle" style="fill: var(--talk)">“On it.” at once</text>
+  </svg>
+  </div>
+  <figcaption>Green is hearing, blue is speaking, magenta is Claude Code: the same colours the terminal face uses. The voice brain only talks. When a request needs real work it calls <code>start_task</code>; “On it.” goes straight to the voice without waiting for Claude, and the task runs in its own Claude Code session. Task news comes back as a message the voice brain reads out once nobody is talking.</figcaption>
+</figure>
+
+<div class="tbl"><table>
+  <thead><tr><th>Component</th><th>Responsibility</th><th>Built from</th></tr></thead>
+  <tbody>
+    <tr><td><span class="pill hear">mic gate</span></td><td>Passes your audio on; swaps it for silence while Buddy talks so it can't hear itself. Optional audio wake word (“Hey Jarvis” only).</td><td><code>gate.py</code></td></tr>
+    <tr><td><span class="pill hear">speech-to-text</span></td><td>Transcribes while you talk, biased toward “Buddy”, “Claude Code” and your project names.</td><td><code>stt_stream.py</code> on Pipecat's Moonshine service</td></tr>
+    <tr><td><span class="pill hear">turn taking</span></td><td>Lets a turn through only with “Buddy” in it; decides when you've finished.</td><td>Pipecat user aggregator, Silero VAD, Smart Turn v3</td></tr>
+    <tr><td><span class="pill think">voice brain</span></td><td>Answers in a sentence or two and delegates real work through five tools.</td><td><code>brain.py</code>, Claude Agent SDK</td></tr>
+    <tr><td><span class="pill work">task manager</span></td><td>Runs Claude Code sessions, tracks their status, relays approvals and results.</td><td><code>worker.py</code>, Claude Agent SDK</td></tr>
+    <tr><td><span class="pill talk">voice</span></td><td>Speaks a sentence at a time, streaming.</td><td>Pipecat Pocket TTS service</td></tr>
+    <tr><td><span class="pill talk">silence trim</span></td><td>Removes generated silence before and between sentences.</td><td><code>trim.py</code></td></tr>
+    <tr><td><span class="pill talk">speaker</span></td><td>Low-latency playback through WASAPI.</td><td>Pipecat local audio transport</td></tr>
+    <tr><td><span class="pill sleep">face</span></td><td>Shows state, conversation, tasks and latency; <kbd>space</kbd> and <kbd>q</kbd> keys.</td><td><code>ui.py</code>, Rich</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Processes and threads</h3>
+<div class="tbl"><table>
+  <thead><tr><th>Runs in</th><th>What runs there</th></tr></thead>
+  <tbody>
+    <tr><td>Main thread, asyncio event loop</td><td>Every Pipecat processor, the announcer, the key watcher, the task coroutines, and the I/O with each Claude Code process.</td></tr>
+    <tr><td>PortAudio input callback thread</td><td>Delivers mic audio to the input transport in 20 ms chunks.</td></tr>
+    <tr><td>Speaker writer thread (1)</td><td>Blocking writes to the WASAPI output stream, so playback never stalls the loop.</td></tr>
+    <tr><td>Moonshine stream thread (1)</td><td>Every call on the live speech-recognition stream, in order: start, add audio, finish.</td></tr>
+    <tr><td>Default thread pool</td><td>Pocket TTS generation steps and other blocking model calls Pipecat hands off.</td></tr>
+    <tr><td>Rich refresh thread</td><td>Redraws the face 12 times a second from the observer's state.</td></tr>
+    <tr><td>Child process <code>claude.exe</code> (voice)</td><td>One for the whole run; keeps the conversation's history.</td></tr>
+    <tr><td>Child process <code>claude.exe</code> (task)</td><td>One per running task; exits when the task ends or is cancelled.</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Key design decisions</h3>
+<div class="tbl"><table>
+  <thead><tr><th>Decision</th><th>Alternatives</th><th>Why</th><th>Consequence</th></tr></thead>
+  <tbody>
+    <tr><td>Two Claude roles: a voice brain that only talks, and Claude Code sessions that work</td><td>One agent that talks and works</td><td>Tasks take seconds to minutes; a voice can't wait that long</td><td>Answers in ~2–3 s even mid-task; work is reported later</td></tr>
+    <tr><td>Claude through Claude Code on the Pro login</td><td>Anthropic API key</td><td>Your choice: no separate bill</td><td>~0.4 s overhead per reply; shares Pro limits</td></tr>
+    <tr><td>Voice brain without Claude Code's tools, settings or MCP servers</td><td>Claude Code's default setup</td><td>Small prompt, fewer moving parts, faster replies</td><td>It can't do work itself; must delegate</td></tr>
+    <tr><td>Instant “On it.” from the tool, not from Claude</td><td>Let Claude speak after the tool call</td><td>Saves a second Claude call</td><td>Claude's text after an acknowledgement is dropped</td></tr>
+    <tr><td>Speech-to-text, voice and wake detection all local</td><td>Deepgram, Cartesia, ElevenLabs</td><td>No accounts or bills; private</td><td>Accuracy limited by Moonshine; ~0.3 s slower than cloud</td></tr>
+    <tr><td>Streaming speech-to-text</td><td>Transcribe after you stop</td><td>Only the last fraction is left at the end: 670 → 299 ms</td><td>Custom subclass of Pipecat's service</td></tr>
+    <tr><td>Wake phrase read from the transcript</td><td>Audio wake word model</td><td>Any name works; no training</td><td>Everything heard is transcribed locally</td></tr>
+    <tr><td>Mute the mic while Buddy talks</td><td>Echo cancellation; headphones only</td><td>Works with any speaker, no setup</td><td>No voice barge-in; <kbd>space</kbd> instead</td></tr>
+    <tr><td>Task news held until nobody is talking</td><td>Speak at once</td><td>Never talks over you or itself</td><td>Updates can wait a few seconds</td></tr>
+    <tr><td>Approvals by voice for shell commands</td><td>Approve everything; block everything</td><td>Misheard commands shouldn't run unseen</td><td>Some tasks pause for your yes</td></tr>
+    <tr><td>Trim generated silence; WASAPI output; faster voice</td><td>Defaults</td><td>Each measured: −0.3, −0.07, −0.37 s</td><td>Speaker opens at its own rate (44.1 kHz)</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Quality attributes</h3>
+
+<h4>Latency</h4>
+<p>From the moment you stop talking to the first sound from the speaker. Each stage was measured on this PC; the bars add those stage measurements up.</p>
+<figure>
+  <div class="scroll">
+  <svg viewBox="0 0 780 214" role="img" aria-label="Stacked latency bars. Before: 0.20 s turn end, 0.67 s speech-to-text, 1.90 s Claude, 0.64 s voice, 0.09 s speaker, total 3.50 s. After: 0.20, 0.30, 1.90, 0.27, 0.02, total 2.69 s.">
+    <line class="grid" x1="110" y1="22" x2="110" y2="150"/><line class="grid" x1="270" y1="22" x2="270" y2="150"/>
+    <line class="grid" x1="430" y1="22" x2="430" y2="150"/><line class="grid" x1="590" y1="22" x2="590" y2="150"/>
+    <line class="grid" x1="750" y1="22" x2="750" y2="150"/>
+    <text class="lbl" x="110" y="166" text-anchor="middle">0 s</text><text class="lbl" x="270" y="166" text-anchor="middle">1 s</text>
+    <text class="lbl" x="430" y="166" text-anchor="middle">2 s</text><text class="lbl" x="590" y="166" text-anchor="middle">3 s</text>
+    <text class="lbl" x="750" y="166" text-anchor="middle">4 s</text>
+    <text class="t" x="100" y="58" text-anchor="end">Before</text>
+    <rect class="f-sleep" x="110" y="38" width="32" height="34"/>
+    <rect class="f-hear" x="142" y="38" width="107.2" height="34"/>
+    <rect class="f-think" x="249.2" y="38" width="304" height="34"/>
+    <rect class="f-talk" x="553.2" y="38" width="102.4" height="34"/>
+    <rect class="f-muted" x="655.6" y="38" width="14.4" height="34"/>
+    <text class="on-bar" x="195.6" y="59" text-anchor="middle">0.67</text>
+    <text class="on-bar" x="401.2" y="59" text-anchor="middle">1.90</text>
+    <text class="on-bar" x="604.4" y="59" text-anchor="middle">0.64</text>
+    <text class="t" x="678" y="59">3.50 s</text>
+    <text class="t" x="100" y="118" text-anchor="end">After</text>
+    <rect class="f-sleep" x="110" y="98" width="32" height="34"/>
+    <rect class="f-hear" x="142" y="98" width="48" height="34"/>
+    <rect class="f-think" x="190" y="98" width="304" height="34"/>
+    <rect class="f-talk" x="494" y="98" width="43.2" height="34"/>
+    <rect class="f-muted" x="537.2" y="98" width="3.2" height="34"/>
+    <text class="on-bar" x="166" y="119" text-anchor="middle">0.30</text>
+    <text class="on-bar" x="342" y="119" text-anchor="middle">1.90</text>
+    <text class="on-bar" x="515.6" y="119" text-anchor="middle">0.27</text>
+    <text class="t" x="548" y="119">2.69 s</text>
+    <rect class="f-sleep" x="110" y="186" width="12" height="12"/><text class="lbl" x="128" y="196">turn end</text>
+    <rect class="f-hear" x="206" y="186" width="12" height="12"/><text class="lbl" x="224" y="196">speech-to-text</text>
+    <rect class="f-think" x="338" y="186" width="12" height="12"/><text class="lbl" x="356" y="196">Claude's first words</text>
+    <rect class="f-talk" x="500" y="186" width="12" height="12"/><text class="lbl" x="518" y="196">voice</text>
+    <rect class="f-muted" x="574" y="186" width="12" height="12"/><text class="lbl" x="592" y="196">speaker buffer</text>
+  </svg>
+  </div>
+  <figcaption>Speech-to-text, voice and speaker each got faster; Claude didn't change. Claude is the largest part and the least steady: on your Pro login its first words took 0.9–3.5 s across tests (1.9 s average used here). A Bluetooth speaker adds its own delay on top, not shown. Before these changes, live replies took 2.4–5.6 s; the new setup hasn't been timed live yet.</figcaption>
+</figure>
+
+<div class="tbl"><table>
+  <thead><tr><th>Change</th><th>Saves per reply</th><th>How it was measured</th></tr></thead>
+  <tbody>
+    <tr><td>Speech-to-text transcribes while you talk</td><td class="num">~0.37 s</td><td>Three sentences at real-time speed through a Pipecat pipeline: 670 → 299 ms from end of speech to transcript, identical text</td></tr>
+    <tr><td>Voice “george” → “charles”</td><td class="num">~0.37 s</td><td>Time for Pocket TTS to generate the first audible sound: 636 → 270 ms</td></tr>
+    <tr><td>Speaker through WASAPI, 20 ms chunks</td><td class="num">~0.09 s</td><td>Driver-reported output buffer: 93 → 22 ms</td></tr>
+    <tr><td>Silence trimming</td><td class="num">~0.3 s</td><td>First audible sound 0.78 → 0.46 s with the old voice</td></tr>
+    <tr><td>Instant “On it.” for tasks</td><td class="num">one Claude call</td><td>Tool calls answer without waiting for Claude to write a reply</td></tr>
+  </tbody>
+</table></div>
+
+<div class="cols">
+  <div>
+    <h4>Privacy</h4>
+    <ul>
+      <li>Speech is recognized and spoken by local models; audio never leaves the PC.</li>
+      <li>Speech without “Buddy” is transcribed locally and dropped; it never reaches Claude.</li>
+      <li>Nothing heard is written to disk; <code>buddy.log</code> holds events and timings only (5 MB, two files kept).</li>
+    </ul>
+    <h4>Cost</h4>
+    <ul>
+      <li>No API billing: <code>ANTHROPIC_API_KEY</code> and <code>ANTHROPIC_AUTH_TOKEN</code> are removed at startup.</li>
+      <li>Talking and tasks both count toward Pro's usage limits.</li>
+    </ul>
+  </div>
+  <div>
+    <h4>Safety</h4>
+    <ul>
+      <li>The voice brain has no file, shell or web tools.</li>
+      <li>Task sessions may edit project files; shell commands ask you by voice unless they're on a short read-only list.</li>
+      <li><code>open_target</code> opens only web addresses or apps named in <code>config.toml</code>.</li>
+    </ul>
+    <h4>Reliability</h4>
+    <ul>
+      <li>Every Claude failure is spoken, never silent (see failure handling).</li>
+      <li>Streaming speech-to-text falls back to batch; WASAPI falls back to the default audio path.</li>
+      <li>The pipeline never times out while idle.</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ============================== LLD ============================== -->
+<div class="kicker">Part two</div>
+<h2 id="lld">Low-level design</h2>
+
+<h3>A voice turn, frame by frame</h3>
+<p>What happens between “Hey Buddy, what's two plus two?” and the answer. Pipecat frames are typed messages; system frames (audio, speaking events) jump ahead of data frames.</p>
+<div class="tbl"><table>
+  <thead><tr><th>Step</th><th>Processor</th><th>Receives</th><th>Does</th><th>Emits</th></tr></thead>
+  <tbody>
+    <tr><td class="num">1</td><td>Local audio input</td><td>PortAudio callback</td><td>Wraps each 20 ms of 16 kHz mono 16-bit audio</td><td><code>InputAudioRawFrame</code></td></tr>
+    <tr><td class="num">2</td><td>Mic gate</td><td><code>InputAudioRawFrame</code>, <code>Bot*SpeakingFrame</code> (upstream)</td><td>Passes audio, or a zero-filled copy while Buddy talks</td><td><code>InputAudioRawFrame</code></td></tr>
+    <tr><td class="num">3</td><td>Speech-to-text</td><td>Audio; <code>VADUserStartedSpeakingFrame</code> (upstream)</td><td>Keeps 0.5 s of pre-roll; on speech start opens a Moonshine stream and feeds it on its own thread</td><td>(audio passes on)</td></tr>
+    <tr><td class="num">4</td><td>User aggregator: Silero VAD</td><td>Audio</td><td>Speech start after a short run of voice; stop after 0.2 s of silence</td><td><code>VADUserStarted/StoppedSpeakingFrame</code> (both directions)</td></tr>
+    <tr><td class="num">5</td><td>Speech-to-text</td><td><code>VADUserStoppedSpeakingFrame</code></td><td>Finishes the stream (~0.3 s) and reads the final text</td><td><code>TranscriptionFrame</code></td></tr>
+    <tr><td class="num">6</td><td>User aggregator: wake phrase</td><td><code>TranscriptionFrame</code></td><td>Asleep: starts a turn only if the text matches a wake phrase (chime). Awake: any speech starts one; timer resets</td><td><code>UserStartedSpeakingFrame</code></td></tr>
+    <tr><td class="num">7</td><td>User aggregator: Smart Turn v3</td><td>Audio of the turn</td><td>Judges whether you've finished; waits longer if not</td><td><code>UserStoppedSpeakingFrame</code>, <code>LLMContextFrame</code></td></tr>
+    <tr><td class="num">8</td><td>Voice brain</td><td><code>LLMContextFrame</code></td><td>Sends the last user message to the Claude Code session; streams text deltas; runs tools in-process</td><td><code>LLMFullResponseStartFrame</code>, <code>LLMTextFrame</code>…, <code>TTSSpeakFrame</code> (acks), <code>LLMFullResponseEndFrame</code></td></tr>
+    <tr><td class="num">9</td><td>Pocket TTS</td><td>Text frames</td><td>Groups text into sentences; synthesizes each, resampled 24 → 44.1 kHz</td><td><code>TTSStartedFrame</code>, <code>TTSAudioRawFrame</code>…, <code>TTSStoppedFrame</code></td></tr>
+    <tr><td class="num">10</td><td>Silence trim</td><td>TTS frames</td><td>Drops leading silence, caps pauses at 250 ms, keeps 80 ms of tail</td><td><code>TTSAudioRawFrame</code></td></tr>
+    <tr><td class="num">11</td><td>Local audio output</td><td>Audio frames</td><td>Writes 20 ms chunks to WASAPI</td><td><code>BotStarted/StoppedSpeakingFrame</code> (both directions)</td></tr>
+    <tr><td class="num">12</td><td>Assistant aggregator</td><td>Reply text</td><td>Records the reply in Pipecat's context (the Claude Code session keeps the real history)</td><td>(none)</td></tr>
+  </tbody>
+</table></div>
+<p>Three observers watch every frame push without being in the chain: <code>ConversationState</code> (who is talking), <code>BuddyUI</code> (the face) and Pipecat's <code>UserBotLatencyObserver</code> (the per-reply timing).</p>
+
+<h3>Modules</h3>
+
+<div class="mod">
+  <h4>main.py <code>main()</code> <code>Announcer</code> <code>pick_speaker()</code> <code>watch_keys()</code></h4>
+  <dl>
+    <dt>Role</dt><dd>Loads <code>config.toml</code>, strips API keys from the environment, builds and runs the pipeline, starts the UI before the models load so the face shows during startup.</dd>
+    <dt>Turn strategy</dt><dd><code>UserTurnStrategies(start=[WakePhraseUserTurnStartStrategy(phrases, timeout=10)])</code>; the stop strategy is Pipecat's default, Smart Turn v3. With <code>smart_turn = false</code> it becomes a 0.6 s silence timeout.</dd>
+    <dt>Announcer</dt><dd>An <code>asyncio.Queue</code> of task messages. Each waits until <code>ConversationState.idle()</code> (polled every 0.25 s), then wakes the turn strategy and opens the mic gate for 15 s, then queues <code>LLMMessagesAppendFrame([{"role": "user", "content": message}], run_llm=True)</code>.</dd>
+    <dt>Speaker</dt><dd><code>pick_speaker()</code> finds WASAPI's default output device, test-opens it at its native rate and returns (device index, rate); on any failure returns (default device, 24 kHz). The pipeline's output rate is set to match.</dd>
+    <dt>Keys</dt><dd><code>msvcrt</code> polled every 50 ms: <kbd>space</kbd> broadcasts an <code>InterruptionFrame</code>; <kbd>q</kbd> cancels the runner.</dd>
+    <dt>Worker</dt><dd><code>PipelineWorker</code> with metrics on, RTVI off and no idle timeout, run by Pipecat's <code>WorkerRunner</code>.</dd>
+  </dl>
+</div>
+
+<div class="mod">
+  <h4>gate.py <code>ConversationState</code> <code>WakeWordGate</code></h4>
+  <dl>
+    <dt>ConversationState</dt><dd>Observer with three flags (user speaking, bot speaking, LLM busy) plus whether the current reply has produced words yet. <code>idle()</code> is true when all three are false. Interruptions clear “LLM busy”, because an interrupted reply never sends its end frame.</dd>
+    <dt>WakeWordGate</dt><dd>Processor right after the mic. Updates the speaking flags itself from upstream speaking frames, because observers run asynchronously and can lag behind the audio.</dd>
+    <dt>Modes</dt><dd><code>wakephrase</code>: live unless Buddy is talking. <code>wakeword</code>: openWakeWord on 80 ms chunks (1,280 samples); live only while awake and Buddy isn't talking; a detection while Buddy talks interrupts it. <code>always</code>: passes everything.</dd>
+    <dt>Chime</dt><dd>A 120 ms two-note WAV generated at startup, played asynchronously with <code>winsound</code>.</dd>
+  </dl>
+</div>
+
+<div class="mod">
+  <h4>stt_stream.py <code>StreamingMoonshineSTTService</code></h4>
+  <dl>
+    <dt>Base</dt><dd>Subclass of Pipecat's <code>MoonshineSTTService</code> (a segmented service). Pipecat still decides segments, records metrics and pushes the transcript; only the transcription step changes.</dd>
+    <dt>Feeding</dt><dd>Before speech: a 0.5 s pre-roll ring of float samples. On <code>VADUserStartedSpeakingFrame</code>: create a stream, start it, add the pre-roll, then add each 20 ms frame as it arrives. Moonshine re-transcribes on its own every 0.5 s of audio.</dd>
+    <dt>Ordering</dt><dd>All stream calls go through one single-thread executor, so they run in order without blocking the event loop. A deque holds one stream per segment, matched to Pipecat's segment queue in order; if Pipecat drops a segment (muted), its stream is dropped too.</dd>
+    <dt>Finishing</dt><dd><code>run_stt()</code> stops the oldest stream, reads its lines and closes it. With no stream, or on an error, it falls back to Pipecat's batch transcription.</dd>
+    <dt>Key terms</dt><dd><code>set_keyterms()</code> with the assistant's name, “Claude Code”, extra terms from config, and project folder names of three words or fewer (max 60).</dd>
+  </dl>
+</div>
+
+<div class="mod">
+  <h4>brain.py <code>ClaudeCodeBrain</code></h4>
+  <dl>
+    <dt>Role</dt><dd>A Pipecat processor standing where an LLM service would. Holds one <code>ClaudeSDKClient</code> connected in the background on <code>StartFrame</code>.</dd>
+    <dt>Session options</dt><dd>See the comparison table below. The system prompt is Buddy's own (talk briefly, delegate real work, read out task updates, never approve on its own).</dd>
+    <dt>A reply</dt><dd>Under a turn lock: waits until connected; pushes <code>LLMFullResponseStartFrame</code>; starts the time-to-first-word metric; <code>query()</code> the last user message; for each streamed <code>content_block_delta</code> of type <code>text_delta</code> pushes an <code>LLMTextFrame</code>; adds a space between text blocks split by tool calls; ends with <code>LLMFullResponseEndFrame</code> unless interrupted.</dd>
+    <dt>Acknowledgements</dt><dd>Tools call <code>say()</code>, which pushes a <code>TTSSpeakFrame</code> only if Claude hasn't spoken yet in this reply, and then mutes the rest of the reply.</dd>
+    <dt>Interruption</dt><dd>On <code>InterruptionFrame</code>: <code>client.interrupt()</code>, then the rest of the reply is drained without speaking.</dd>
+    <dt>Errors</dt><dd>An error result speaks “I've hit your Claude usage limit…” when the reason mentions a limit, otherwise “Sorry, I couldn't reach Claude just now.”</dd>
+  </dl>
+</div>
+
+<div class="mod">
+  <h4>worker.py <code>ClaudeCodeWorker</code> <code>Task</code></h4>
+  <dl>
+    <dt>Task record</dt><dd><code>id</code>, <code>instructions</code>, <code>cwd</code>, <code>status</code>, <code>started</code>, <code>finished</code>, <code>last_activity</code>, <code>result</code>, <code>cost_usd</code>, <code>session_id</code>, pending approval, and the asyncio task running it.</dd>
+    <dt>Start</dt><dd><code>start()</code> resolves the folder (a bare name matches a folder under <code>D:\Projects</code> case-insensitively; unknown names fall back to the root), registers the task and starts its coroutine. With <code>continue_task_id</code> it resumes that task's Claude Code session in the same folder.</dd>
+    <dt>Run</dt><dd>Opens a <code>ClaudeSDKClient</code>, sends the instructions, and follows the stream: tool calls and text update <code>last_activity</code> (“edit the file auth.py”); the <code>ResultMessage</code> sets status, result, cost and session id. Then it notifies the announcer.</dd>
+    <dt>Approval</dt><dd>Claude Code's <code>can_use_tool</code> callback: safe commands pass; anything else creates a future, sets status to “needs approval”, announces the request and waits up to 120 s. Yes allows; no or timeout denies with “find another way or stop and report”.</dd>
+    <dt>Safe command</dt><dd>Lower-cased, then rejected if it contains <code>&amp;&amp;</code>, <code>||</code>, <code>;</code>, <code>|</code>, <code>&gt;</code>, a backtick or <code>$(</code>; otherwise allowed if it equals or starts with an entry in <code>auto_approve_bash_prefixes</code>.</dd>
+    <dt>Cancel</dt><dd>Marks the task cancelled and cancels its coroutine; leaving the client's context closes the Claude Code process.</dd>
+  </dl>
+</div>
+
+<div class="mod">
+  <h4>trim.py <code>SilenceTrimmer</code></h4>
+  <dl>
+    <dt>Parameters</dt><dd>Silence below 2% of full scale; keep 20 ms before the first sound, at most 250 ms per pause, 80 ms of tail.</dd>
+    <dt>Algorithm</dt><dd>Per utterance (reset on <code>TTSStartedFrame</code> or interruption): silent frames before the first sound are dropped; the first loud frame is cut to start 20 ms before its first loud sample. After that, silent frames are held; the next loud frame releases up to 250 ms of them; <code>TTSStoppedFrame</code> releases up to 80 ms. Loud audio is never delayed.</dd>
+  </dl>
+</div>
+
+<div class="mod">
+  <h4>speech.py <code>make_stt()</code> <code>make_tts()</code> <code>keyterms()</code></h4>
+  <dl>
+    <dt>Speech-to-text</dt><dd><code>moonshine</code> (streaming, default), <code>moonshine-batch</code>, <code>whisper</code> (faster-whisper; int8 on CPU, float16 on GPU), <code>deepgram</code> (Flux, cloud; decides turn ends itself).</dd>
+    <dt>Voice</dt><dd><code>pocket</code> (default), <code>piper</code>, <code>kokoro</code>, <code>cartesia</code> (cloud). Cloud engines read their keys from <code>.env</code> and stop with a clear message if missing.</dd>
+  </dl>
+</div>
+
+<div class="mod">
+  <h4>ui.py <code>BuddyUI</code></h4>
+  <dl>
+    <dt>Inputs</dt><dd>An observer. Each frame is handled once (by frame id, last 512 kept) except mic audio, which is read only where it leaves the input transport. Mic level: RMS → dB, 30–75 dB mapped to 0–1, decaying 15% per redraw.</dd>
+    <dt>State</dt><dd>Priority: talking, then thinking, then sleeping (wake strategy idle), then hearing (you're speaking or the mic level is above 0.35), else listening.</dd>
+    <dt>Layout</dt><dd>Rich <code>Layout</code>: face panel (11 rows), conversation and tasks side by side (3:2), footer (3 rows). Every head row is exactly 21 characters so the art stays aligned. The conversation keeps the last 40 entries; speech heard while asleep shows greyed.</dd>
+  </dl>
+</div>
+
+<h3>The two Claude Code session types</h3>
+<div class="tbl"><table>
+  <thead><tr><th>Option</th><th>Voice brain</th><th>Task session</th></tr></thead>
+  <tbody>
+    <tr><td class="k">model</td><td>claude-haiku-5-5</td><td>claude-opus-5-5</td></tr>
+    <tr><td class="k">effort</td><td>low</td><td>Claude Code's default</td></tr>
+    <tr><td class="k">system_prompt</td><td>Buddy's own short prompt</td><td>Claude Code's prompt + “you're headless behind a voice assistant; end with a short spoken summary”</td></tr>
+    <tr><td class="k">tools</td><td>none built in; 5 in-process tools</td><td>All Claude Code tools except AskUserQuestion</td></tr>
+    <tr><td class="k">allowed_tools</td><td>the 5 voice tools</td><td>Read, Glob, Grep, WebSearch, WebFetch, TodoWrite</td></tr>
+    <tr><td class="k">permission_mode</td><td>default (only its own tools exist)</td><td>acceptEdits; shell goes through <code>can_use_tool</code></td></tr>
+    <tr><td class="k">setting_sources</td><td>none (ignores your settings, hooks, CLAUDE.md)</td><td>your user and project settings</td></tr>
+    <tr><td class="k">strict_mcp_config</td><td>true</td><td>false</td></tr>
+    <tr><td class="k">include_partial_messages</td><td>true (stream words)</td><td>false</td></tr>
+    <tr><td class="k">max_turns</td><td>8</td><td>80</td></tr>
+    <tr><td class="k">cwd</td><td>Buddy's folder</td><td>the project folder</td></tr>
+    <tr><td class="k">lifetime</td><td>whole run</td><td>one task (resumable by session id)</td></tr>
+  </tbody>
+</table></div>
+
+<h3>State machines</h3>
+<div class="cols">
+<figure>
+  <div class="scroll">
+  <svg viewBox="0 0 640 150" role="img" aria-label="Wake states: sleeping goes to awake when Buddy is heard or Buddy asks a question; awake returns to sleeping after 10 seconds with nobody talking; speech while awake resets the timer.">
+    <defs><marker id="w-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+    <g style="color: var(--sleep)"><rect class="box" x="40" y="60" width="160" height="50" rx="25"/></g>
+    <g style="color: var(--hear)"><rect class="box" x="420" y="60" width="160" height="50" rx="25"/></g>
+    <text class="t" x="120" y="90" text-anchor="middle">sleeping</text>
+    <text class="t" x="500" y="90" text-anchor="middle">awake</text>
+    <line class="edge" x1="200" y1="74" x2="418" y2="74" marker-end="url(#w-ah)"/>
+    <text class="lbl" x="309" y="52" text-anchor="middle">“…buddy…” in the transcript (chime)</text>
+    <text class="lbl" x="309" y="66" text-anchor="middle">or Buddy asks you something</text>
+    <line class="edge" x1="420" y1="98" x2="202" y2="98" marker-end="url(#w-ah)"/>
+    <text class="lbl" x="309" y="118" text-anchor="middle">10 s with nobody talking</text>
+    <path class="edge" d="M 470 60 C 470 18, 530 18, 530 58" marker-end="url(#w-ah)"/>
+    <text class="lbl" x="545" y="26">speech resets the timer</text>
+  </svg>
+  </div>
+  <figcaption>Pipecat's wake-phrase strategy. Independently of this, the mic gate mutes your audio whenever Buddy is speaking.</figcaption>
+</figure>
+<figure>
+  <div class="scroll">
+  <svg viewBox="0 0 720 222" role="img" aria-label="Task states: start_task creates running; running goes to done when finished, failed on an error, needs approval on an unsafe command; needs approval returns to running on yes, no or a 120 second timeout; cancel_task moves running or needs approval to cancelled.">
+    <defs><marker id="t-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+    <circle class="f-fg" cx="30" cy="82" r="6"/>
+    <g style="color: var(--work)"><rect class="box" x="70" y="60" width="140" height="44" rx="8"/></g>
+    <g style="color: var(--think)"><rect class="box" x="270" y="148" width="170" height="44" rx="8"/></g>
+    <g style="color: var(--hear)"><rect class="box" x="560" y="16" width="130" height="40" rx="8"/></g>
+    <rect class="box" x="560" y="80" width="130" height="40" rx="8"/>
+    <rect class="box" x="560" y="150" width="130" height="40" rx="8"/>
+    <text class="t" x="140" y="87" text-anchor="middle">running</text>
+    <text class="t" x="355" y="175" text-anchor="middle">needs approval</text>
+    <text class="t" x="625" y="41" text-anchor="middle">done</text>
+    <text class="t" x="625" y="105" text-anchor="middle">failed</text>
+    <text class="t" x="625" y="175" text-anchor="middle">cancelled</text>
+    <line class="edge" x1="36" y1="82" x2="68" y2="82" marker-end="url(#t-ah)"/>
+    <text class="lbl" x="34" y="52">start_task</text>
+    <line class="edge" x1="210" y1="70" x2="558" y2="36" marker-end="url(#t-ah)"/>
+    <text class="lbl" x="390" y="44" text-anchor="middle">finished</text>
+    <line class="edge" x1="210" y1="90" x2="558" y2="100" marker-end="url(#t-ah)"/>
+    <text class="lbl" x="390" y="88" text-anchor="middle">error or no result</text>
+    <line class="edge" x1="160" y1="104" x2="280" y2="146" marker-end="url(#t-ah)"/>
+    <text class="lbl" x="196" y="140" text-anchor="end">unsafe command</text>
+    <line class="edge" x1="330" y1="148" x2="200" y2="106" marker-end="url(#t-ah)"/>
+    <text class="lbl" x="300" y="122">yes · no · 120 s</text>
+    <line class="edge" x1="440" y1="170" x2="558" y2="170" marker-end="url(#t-ah)"/>
+    <path class="edge" d="M 100 104 V 210 H 610 V 192" marker-end="url(#t-ah)"/>
+    <text class="lbl" x="355" y="206" text-anchor="middle">cancel_task (from either)</text>
+  </svg>
+  </div>
+  <figcaption>Statuses in <code>worker.py</code>. Done, failed and cancelled are final; a finished task can still be continued as a new task through its session id.</figcaption>
+</figure>
+</div>
+
+<h3>A task with an approval</h3>
+<figure>
+  <div class="scroll">
+  <svg viewBox="0 0 760 470" role="img" aria-label="Sequence: you ask Buddy for work; Buddy starts a Claude Code task and says On it at once; Claude Code asks for approval of npm install; Buddy asks you; you say yes; Buddy passes it on; Claude Code reports done; Buddy tells you.">
+    <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+    <g style="color: var(--hear)"><rect class="box" x="40" y="14" width="120" height="40" rx="8"/></g>
+    <g style="color: var(--think)"><rect class="box" x="320" y="14" width="120" height="40" rx="8"/></g>
+    <g style="color: var(--work)"><rect class="box" x="600" y="14" width="120" height="40" rx="8"/></g>
+    <text class="t" x="100" y="39" text-anchor="middle">You</text>
+    <text class="t" x="380" y="39" text-anchor="middle">Buddy</text>
+    <text class="t" x="660" y="39" text-anchor="middle">Claude Code</text>
+    <line class="life" x1="100" y1="54" x2="100" y2="456"/>
+    <line class="life" x1="380" y1="54" x2="380" y2="456"/>
+    <line class="life" x1="660" y1="54" x2="660" y2="456"/>
+    <rect class="f-work" x="654" y="126" width="12" height="268" opacity="0.35"/>
+    <line class="edge hear" x1="100" y1="90" x2="376" y2="90" marker-end="url(#ah2)"/>
+    <text class="lbl" x="240" y="82" text-anchor="middle">“Hey Buddy, in BetterDev update the packages”</text>
+    <line class="edge work" x1="380" y1="126" x2="652" y2="126" marker-end="url(#ah2)"/>
+    <text class="lbl" x="520" y="118" text-anchor="middle">start_task(instructions, project)</text>
+    <line class="edge talk" x1="380" y1="156" x2="104" y2="156" marker-end="url(#ah2)"/>
+    <text class="lbl" x="240" y="148" text-anchor="middle">“On it.”  (spoken at once)</text>
+    <text class="lbl" x="676" y="196">reads, edits,</text><text class="lbl" x="676" y="210">runs safe commands</text>
+    <line class="edge work" x1="660" y1="240" x2="384" y2="240" marker-end="url(#ah2)"/>
+    <text class="lbl" x="520" y="232" text-anchor="middle">[approval needed] npm install</text>
+    <line class="edge talk" x1="380" y1="272" x2="104" y2="272" marker-end="url(#ah2)"/>
+    <text class="lbl" x="240" y="264" text-anchor="middle">“Claude Code wants to run npm install. OK?”</text>
+    <line class="edge hear" x1="100" y1="304" x2="376" y2="304" marker-end="url(#ah2)"/>
+    <text class="lbl" x="240" y="296" text-anchor="middle">“Yes.”  (no wake phrase needed)</text>
+    <line class="edge work" x1="380" y1="336" x2="652" y2="336" marker-end="url(#ah2)"/>
+    <text class="lbl" x="520" y="328" text-anchor="middle">answer_approval(yes)</text>
+    <line class="edge work" x1="660" y1="392" x2="384" y2="392" marker-end="url(#ah2)"/>
+    <text class="lbl" x="520" y="384" text-anchor="middle">[task update] done + summary</text>
+    <line class="edge talk" x1="380" y1="428" x2="104" y2="428" marker-end="url(#ah2)"/>
+    <text class="lbl" x="240" y="420" text-anchor="middle">“Done. Updated four packages; tests pass.”</text>
+  </svg>
+  </div>
+  <figcaption>The shaded bar is the task running. Meanwhile you can keep talking, ask “how's that going?” (<code>task_status</code>) or say “stop that task” (<code>cancel_task</code>). Messages from Claude Code wait until nobody is talking.</figcaption>
+</figure>
+
+<h3>Interfaces</h3>
+
+<h4>Voice tools (in-process MCP server “jarvis”)</h4>
+<div class="tbl"><table>
+  <thead><tr><th>Tool</th><th>Inputs</th><th>Returns to Claude</th><th>Spoken at once</th></tr></thead>
+  <tbody>
+    <tr><td class="k">start_task</td><td><code>instructions</code> (required), <code>project</code>, <code>continue_task_id</code></td><td>task id, status, folder</td><td>“On it.”</td></tr>
+    <tr><td class="k">task_status</td><td><code>task_id</code> (optional)</td><td>running tasks plus the last three finished: status, seconds, current step, result</td><td>(Claude answers)</td></tr>
+    <tr><td class="k">cancel_task</td><td><code>task_id</code></td><td>cancelled: true/false</td><td>(Claude answers)</td></tr>
+    <tr><td class="k">answer_approval</td><td><code>task_id</code>, <code>approve</code></td><td>delivered: true/false</td><td>“Okay.” or “That request already expired.”</td></tr>
+    <tr><td class="k">open_target</td><td><code>target</code>: URL, domain or app name from config</td><td>opened: true/false</td><td>“Opening …” or “I don't know how to open …”</td></tr>
+  </tbody>
+</table></div>
+
+<h4>Messages from Claude Code to the voice brain</h4>
+<p>Sent as user-role messages; the voice brain's prompt says these come from the system, not from you.</p>
+<pre class="cmd">[task update] Task 3 done after 84 seconds. Result: Updated four packages; all 48 tests pass.
+[approval needed] Task 3 wants to: run the command: npm install. Ask the user a short yes/no
+  question naming the action, then call answer_approval with task_id=3.</pre>
+
+<h4>Configuration (<code>config.toml</code>)</h4>
+<div class="tbl"><table>
+  <thead><tr><th>Key</th><th>Value</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr><td class="k">assistant_name</td><td>"Buddy"</td><td>Name used in speech, the prompt and the face</td></tr>
+    <tr><td class="k">brain.model / effort</td><td>"claude-haiku-5-5" / "low"</td><td>Voice brain model and effort</td></tr>
+    <tr><td class="k">activation.mode</td><td>"wakephrase"</td><td>or "wakeword", "always"</td></tr>
+    <tr><td class="k">activation.wake_phrases</td><td>hey/hi/ok/okay buddy, buddy</td><td>Matched in the transcript, punctuation ignored</td></tr>
+    <tr><td class="k">activation.followup_seconds</td><td>10</td><td>How long Buddy stays awake after activity</td></tr>
+    <tr><td class="k">activation.chime</td><td>true</td><td>Beep on waking</td></tr>
+    <tr><td class="k">activation.wakeword_model / threshold</td><td>"hey_jarvis" / 0.5</td><td>Only for the audio wake word mode</td></tr>
+    <tr><td class="k">ui.enabled</td><td>true</td><td>ASCII face; false prints logs instead</td></tr>
+    <tr><td class="k">audio.output_api</td><td>"wasapi"</td><td>or "default"</td></tr>
+    <tr><td class="k">speech.stt / tts</td><td>"moonshine" / "pocket"</td><td>Engines (see speech.py)</td></tr>
+    <tr><td class="k">speech.pocket_voice</td><td>"charles"</td><td>Voice; measured times in the config comments</td></tr>
+    <tr><td class="k">speech.keyterms</td><td>(optional list)</td><td>Extra words to favour in recognition</td></tr>
+    <tr><td class="k">turns.vad_stop_seconds</td><td>0.2</td><td>Silence before a pause is reported</td></tr>
+    <tr><td class="k">turns.smart_turn</td><td>true</td><td>Judge end of turn from your voice</td></tr>
+    <tr><td class="k">worker.model</td><td>"claude-opus-5-5"</td><td>Task session model</td></tr>
+    <tr><td class="k">worker.default_project_dir</td><td>"D:\Projects"</td><td>Where project names are looked up</td></tr>
+    <tr><td class="k">worker.permission_mode</td><td>"acceptEdits"</td><td>File edits without asking</td></tr>
+    <tr><td class="k">worker.max_turns</td><td>80</td><td>Upper bound on a task's steps</td></tr>
+    <tr><td class="k">worker.approval_timeout_seconds</td><td>120</td><td>Unanswered approvals are denied</td></tr>
+    <tr><td class="k">worker.auto_approve_bash_prefixes</td><td>git status, git diff, git log, git branch, ls, dir, pwd, version checks</td><td>Commands that run without asking</td></tr>
+    <tr><td class="k">apps.*</td><td>notepad, calculator, explorer, vscode</td><td>Names <code>open_target</code> may launch</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Failure handling</h3>
+<div class="tbl"><table>
+  <thead><tr><th>What goes wrong</th><th>What Buddy does</th></tr></thead>
+  <tbody>
+    <tr><td>Pro usage limit reached</td><td>Says “I've hit your Claude usage limit, so I can't answer until it resets.”</td></tr>
+    <tr><td>Any other Claude error</td><td>Says “Sorry, I couldn't reach Claude just now.” and logs the reason.</td></tr>
+    <tr><td>Claude Code not signed in</td><td>Warns at startup; the voice brain logs that it couldn't start.</td></tr>
+    <tr><td>You interrupt (<kbd>space</kbd>, or the wake word in that mode)</td><td>Stops the voice, interrupts Claude, drains the rest of the reply silently.</td></tr>
+    <tr><td>Approval unanswered for 120 s</td><td>Denies; Claude Code is told to find another way or stop and report.</td></tr>
+    <tr><td>Task throws or ends without a result</td><td>Marks it failed and announces the reason.</td></tr>
+    <tr><td>Streaming transcription fails</td><td>Transcribes that utterance the batch way.</td></tr>
+    <tr><td>WASAPI won't open</td><td>Uses the default audio path at 24 kHz.</td></tr>
+    <tr><td>Cloud speech key missing</td><td>Stops at startup naming the missing key.</td></tr>
+    <tr><td>You talk while Buddy talks</td><td>Ignored by design (mic muted).</td></tr>
+  </tbody>
+</table></div>
+
+<h3>Tests</h3>
+<div class="tbl"><table>
+  <thead><tr><th>File</th><th>Checks</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td><code>test_gate.py</code></td><td>Synthetic speech through the gate: muted before the wake word, open after it, muted over Buddy, wake word interrupts</td><td>4/4 pass</td></tr>
+    <tr><td><code>test_worker.py</code></td><td>Stand-in Claude Code client: background start, folder lookup, safe vs risky command, voice approval, announcement, session id, cancel</td><td>7/7 pass</td></tr>
+    <tr><td><code>test_brain.py</code></td><td>Live on your Pro login: answers, instant opener, hand-off with project, instant “On it.”</td><td>4/4 pass</td></tr>
+    <tr><td><code>bench_speech.py</code></td><td>Speed of wake word, speech-to-text and voices on this PC</td><td>benchmark</td></tr>
+  </tbody>
+</table></div>
+
+<h3>The face</h3>
+<div class="tbl"><table>
+  <thead><tr><th>State</th><th>When</th><th>Looks like</th></tr></thead>
+  <tbody>
+    <tr><td><span class="pill sleep">sleeping</span></td><td>Waiting for “Hey Buddy”</td><td>Eyes shut <code>-  -</code>, z's float up</td></tr>
+    <tr><td><span class="pill hear">listening</span></td><td>Awake, quiet</td><td>Eyes <code>(o) (o)</code>, blinks every few seconds, small smile</td></tr>
+    <tr><td><span class="pill hear">hearing</span></td><td>You're talking</td><td>Wide eyes <code>(O) (O)</code>, side meters follow your mic level</td></tr>
+    <tr><td><span class="pill think">thinking</span></td><td>Waiting for Claude</td><td>Eyes dart, thought bubble with dots</td></tr>
+    <tr><td><span class="pill talk">talking</span></td><td>Buddy speaking</td><td>Mouth moves, sound waves <code>)))</code></td></tr>
+    <tr><td><span class="pill work">working</span></td><td>Any Claude Code task running</td><td>Antenna blinks <code>o</code>/<code>*</code>; task panel shows each task's current step</td></tr>
+  </tbody>
+</table></div>
+
+<!-- ============================== Reference ============================== -->
+<div class="kicker">Reference</div>
+<h2 id="measurements">Measurements</h2>
+<p>All on this PC: Ryzen 5 5600H, 15 GB RAM, GTX 1650 unused. Test speech was synthesized, so real-voice accuracy can differ (see known issues).</p>
+
+<div class="cols">
+<div class="tbl"><table>
+  <thead><tr><th>Speech-to-text</th><th>After you stop</th><th>Accuracy</th></tr></thead>
+  <tbody>
+    <tr><td>Moonshine tiny, streaming</td><td class="num">95 ms</td><td>“open you two”</td></tr>
+    <tr class="pick"><td>Moonshine small, streaming</td><td class="num">178–299 ms</td><td>best of these</td></tr>
+    <tr><td>Moonshine small, batch</td><td class="num">473–670 ms</td><td>same text</td></tr>
+    <tr><td>Moonshine base, streaming</td><td class="num">334 ms</td><td>“better depth”</td></tr>
+    <tr><td>Whisper distil-small.en, CPU</td><td class="num">~2,400 ms</td><td>good</td></tr>
+  </tbody>
+</table></div>
+<div class="tbl"><table>
+  <thead><tr><th>Pocket TTS voice</th><th>First sound</th><th>Silence first</th></tr></thead>
+  <tbody>
+    <tr><td>alba</td><td class="num">222 ms</td><td class="num">37 ms</td></tr>
+    <tr class="pick"><td>charles</td><td class="num">270 ms</td><td class="num">149 ms</td></tr>
+    <tr><td>paul</td><td class="num">307 ms</td><td class="num">195 ms</td></tr>
+    <tr><td>peter_yearsley</td><td class="num">338 ms</td><td class="num">230 ms</td></tr>
+    <tr><td>michael</td><td class="num">423 ms</td><td class="num">344 ms</td></tr>
+    <tr><td>george (before)</td><td class="num">636 ms</td><td class="num">439 ms</td></tr>
+  </tbody>
+</table></div>
+<div class="tbl"><table>
+  <thead><tr><th>Voice engine</th><th>First audio, one sentence</th></tr></thead>
+  <tbody>
+    <tr class="pick"><td>Pocket TTS (Kyutai), streams</td><td class="num">142–261 ms</td></tr>
+    <tr><td>Piper en_GB-alan-medium</td><td class="num">72–249 ms</td></tr>
+    <tr><td>Kokoro 82M, CPU</td><td class="num">644–2,511 ms</td></tr>
+  </tbody>
+</table></div>
+<div class="tbl"><table>
+  <thead><tr><th>Speaker path</th><th>Output buffer</th></tr></thead>
+  <tbody>
+    <tr><td>MME (Pipecat's default)</td><td class="num">93 ms</td></tr>
+    <tr><td>DirectSound</td><td class="num">120 ms</td></tr>
+    <tr class="pick"><td>WASAPI at 44.1 kHz</td><td class="num">22 ms</td></tr>
+  </tbody>
+</table></div>
+<div class="tbl"><table>
+  <thead><tr><th>Claude via Claude Code (Pro)</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td>Haiku 5.5, first words</td><td class="num">0.9–3.5 s</td></tr>
+    <tr><td>Thinking off vs low effort</td><td>no gain; neither thought</td></tr>
+    <tr><td>Claude Code overhead</td><td class="num">~0.38 s</td></tr>
+    <tr><td>Starting the session</td><td class="num">0.9–3.2 s, once</td></tr>
+    <tr><td>Opus 5.5 available on Pro</td><td>yes</td></tr>
+  </tbody>
+</table></div>
+<div class="tbl"><table>
+  <thead><tr><th>Wake detection</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td>“Hey Buddy” phrases (transcript)</td><td>4 of 4 woke</td></tr>
+    <tr><td>Sentences without “Buddy”</td><td>0 of 2 woke</td></tr>
+    <tr><td>openWakeWord “Hey Jarvis”</td><td>score 1.00</td></tr>
+    <tr><td>openWakeWord “Hey Travis”</td><td>0.43, ignored</td></tr>
+  </tbody>
+</table></div>
+</div>
+
+<h2 id="research">What was considered</h2>
+<p>From research in December 2026, then checked against measurements here where it mattered.</p>
+<div class="tbl"><table>
+  <thead><tr><th>Part</th><th>Options looked at</th><th>Chosen, and why</th></tr></thead>
+  <tbody>
+    <tr><td>Claude voice</td><td>A native Claude speech API; Claude Code <code>/voice</code></td><td>Neither fits: Claude has no speech-to-speech API, and <code>/voice</code> is dictation only.</td></tr>
+    <tr><td>Framework</td><td>Pipecat, LiveKit Agents, hand-written</td><td>Pipecat: runs locally on Windows, has turn detection, interruptions, wake phrases and swappable engines built in.</td></tr>
+    <tr><td>Speech-to-text</td><td>Cloud: Deepgram Flux, AssemblyAI, ElevenLabs Scribe (~80–120 ms). Local: Moonshine, Whisper, Parakeet</td><td>Moonshine streaming: no account, fastest locally. Deepgram Flux is one setting away.</td></tr>
+    <tr><td>Voice</td><td>Cloud: Cartesia (~90–120 ms), ElevenLabs Flash (~200 ms). Local: Kokoro, Pocket TTS, Piper</td><td>Pocket TTS: best sound for its speed on this CPU. Cartesia is one setting away.</td></tr>
+    <tr><td>Turn taking</td><td>Silence timeout, Smart Turn v3, LiveKit turn detector</td><td>Silero 0.2 s + Smart Turn v3.</td></tr>
+    <tr><td>Wake</td><td>openWakeWord, Porcupine (account, licence limits), transcript phrase</td><td>Transcript phrase, so the name can be “Buddy”.</td></tr>
+    <tr><td>Sign-in</td><td>API key (fastest, billed separately), Pro login via Claude Code</td><td>Pro login, your choice.</td></tr>
+  </tbody>
+</table></div>
+<p>Sources: <a href="https://micdrop.dev/blog/top-speech-to-text-apis-voice-agents">Micdrop STT for voice agents</a> · <a href="https://micdrop.dev/blog/top-text-to-speech-apis-voice-agents">Micdrop TTS for voice agents</a> · <a href="https://www.nineninesix.ai/blog/tts-latency-benchmark-websocket-2026">nineninesix TTS latency benchmark</a> · <a href="https://www.onresonant.com/resources/local-stt-models-2026">Moonshine vs Parakeet vs Whisper</a> · <a href="https://arxiv.org/html/2602.12241v1">Moonshine v2 paper</a> · <a href="https://micdrop.dev/blog/end-of-turn-detection-voice-agents">End-of-turn detection</a> · <a href="https://raw.githubusercontent.com/dscripka/openWakeWord/HEAD/README.md">openWakeWord</a> · <a href="https://livekit.com/blog/async-tools-voice-agents">Async tools for voice agents</a> · <a href="https://techcrunch.com/2026/03/03/claude-code-rolls-out-a-voice-mode-capability/">Claude Code voice mode</a></p>
+
+<h2 id="issues">Known issues and next steps</h2>
+<div class="issue"><h4>Recognition of your real voice</h4><p>In live use Moonshine misheard a lot (“The battledevil is not that bad…”), and Buddy had to ask you to repeat. Biasing toward project names helps with names only. The likely fix is Whisper on the GTX 1650: more robust to accents, and on a GPU it should be fast enough. Not measured yet; it needs CUDA 12 and cuDNN 9 libraries.</p></div>
+<div class="issue"><h4>Claude is most of the wait</h4><p>On the Pro login, Claude's first words vary from 0.9 to 3.5 s, and nothing on Buddy's side changes that. Calling the API directly would remove ~0.4 s of overhead, but it bills separately.</p></div>
+<div class="issue"><h4>Bluetooth speaker</h4><p>Your speaker is a Bluetooth Tribit XSound Go. Bluetooth audio usually adds 0.15–0.25 s; wired headphones or speakers remove it.</p></div>
+<div class="issue"><h4>Smaller things</h4><p>No voice interruption while Buddy talks (press <kbd>space</kbd>). The project folder is still named <code>jarvis</code>, and the Python environment is <code>%USERPROFILE%\.venvs\jarvis</code>. The project lives in a folder this app made for the session, and deleting the session deletes it.</p></div>
+
+<h2 id="run">Files and running</h2>
+<div class="tbl"><table>
+  <thead><tr><th>File</th><th>What's in it</th></tr></thead>
+  <tbody>
+    <tr><td><code>main.py</code></td><td>Builds the pipeline; wake phrase; speaker choice; task announcements; keys</td></tr>
+    <tr><td><code>brain.py</code></td><td>Voice brain: Claude Code session, system prompt, the five tools, streaming, instant acknowledgements</td></tr>
+    <tr><td><code>worker.py</code></td><td>Claude Code tasks: start, status, cancel, voice approvals, project folder lookup</td></tr>
+    <tr><td><code>stt_stream.py</code></td><td>Streaming Moonshine speech-to-text with key terms</td></tr>
+    <tr><td><code>speech.py</code></td><td>Engine switch and key terms</td></tr>
+    <tr><td><code>gate.py</code>, <code>trim.py</code>, <code>ui.py</code></td><td>Mic gate and talk state; silence trimming; the ASCII face</td></tr>
+    <tr><td><code>config.toml</code></td><td>Every setting</td></tr>
+    <tr><td><code>test_*.py</code>, <code>bench_speech.py</code></td><td>Tests and the speech benchmark</td></tr>
+  </tbody>
+</table></div>
+<p>Set up once (sign in to Claude Code first), then start Buddy from the project folder:</p>
+<pre class="cmd">uv venv --python 3.12 $env:USERPROFILE\.venvs\jarvis
+uv pip install --python $env:USERPROFILE\.venvs\jarvis\Scripts\python.exe -r requirements.txt
+&amp; $env:USERPROFILE\.venvs\jarvis\Scripts\python.exe main.py</pre>
+<p>The first start downloads the speech models (a few minutes); after that it's ready in about 12 s.</p>
+
+<footer>Buddy · built December 2026 on Pipecat 1.18, Claude Agent SDK 0.2.193, Claude Code 2.1.346. Numbers are from this PC; live reply times vary mostly with Claude.</footer>
+</div>

@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buddy</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0e0f11;
+    --surface: #191919;          /* chart surface: the palette below is validated against exactly this */
+    --raised: #212225;
+    --line: #2b2c30;
+    --text: #efefef;
+    --muted: #9c9c9c;
+    --faint: #6b6c70;
+    --claude: #338ced;           /* categorical slot 1 (dark) */
+    --local: #e76624;            /* categorical slot 2 (dark) */
+    --ramp-1: #1757ac; --ramp-2: #2370cd; --ramp-3: #338ced; --ramp-4: #6aabf1;   /* blue 600 / 500 / 400 / 300 */
+    --warn: #d28e05; --ok: #0aac23; --bad: #eb6263;
+    --hear: #00a888;
+    --radius: 14px;
+    font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.45; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--claude); outline-offset: 2px; }
+
+  /* ── header ── */
+  header { position: sticky; top: 0; z-index: 5; display: grid; grid-template-columns: auto 1fr auto; gap: 20px; align-items: center;
+           padding: 12px 24px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  .who { display: flex; align-items: center; gap: 14px; min-width: 260px; }
+  .orb { --lvl: 0; position: relative; width: 44px; height: 44px; border-radius: 50%; flex: none;
+         background: radial-gradient(circle at 35% 30%, #5a5d66, #2a2b30 70%); transition: background .3s; }
+  .orb::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2px solid transparent; transition: border-color .3s; }
+  .orb[data-s="hearing"]  { background: radial-gradient(circle at 35% 30%, #4fe0c5, var(--hear) 70%); transform: scale(calc(1 + var(--lvl) * .18)); transition: transform .1s; }
+  .orb[data-s="thinking"] { background: radial-gradient(circle at 35% 30%, #f6c04b, var(--warn) 70%); }
+  .orb[data-s="thinking"]::after { border-color: var(--warn) transparent transparent transparent; animation: spin 1s linear infinite; }
+  .orb[data-s="speaking"] { background: radial-gradient(circle at 35% 30%, #8cc3fa, var(--claude) 70%); }
+  .orb[data-s="speaking"]::after { border-color: var(--claude); animation: ripple 1.2s ease-out infinite; }
+  .orb[data-s="idle"] { animation: breathe 4s ease-in-out infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes ripple { from { transform: scale(.9); opacity: .9; } to { transform: scale(1.5); opacity: 0; } }
+  @keyframes breathe { 50% { transform: scale(1.05); } }
+  @media (prefers-reduced-motion: reduce) { .orb, .orb::after { animation: none !important; transition: none !important; } }
+  .state { font-size: 17px; font-weight: 600; }
+  .sub { color: var(--muted); font-size: 12.5px; }
+  .meter { width: 110px; height: 4px; border-radius: 2px; background: var(--raised); margin-top: 5px; overflow: hidden; }
+  .meter i { display: block; height: 100%; width: 0; background: var(--hear); transition: width .1s; }
+
+  .search { position: relative; max-width: 520px; width: 100%; justify-self: center; }
+  .search input { width: 100%; padding: 9px 14px 9px 38px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); }
+  .search input::placeholder { color: var(--faint); }
+  .search svg { position: absolute; left: 13px; top: 10px; width: 16px; height: 16px; stroke: var(--faint); fill: none; stroke-width: 2; }
+  .right { display: flex; align-items: center; gap: 10px; justify-content: flex-end; color: var(--muted); font-size: 12.5px; flex-wrap: wrap; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); white-space: nowrap; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); }
+  .dot.on { background: var(--ok); }
+  .dot.claude { background: var(--claude); } .dot.local { background: var(--local); }
+
+  /* ── layout ── */
+  main { display: grid; grid-template-columns: minmax(340px, 5fr) minmax(420px, 7fr); gap: 20px; padding: 20px 24px 40px; max-width: 1500px; margin: 0 auto; align-items: start; }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; } header { grid-template-columns: 1fr; } .who { min-width: 0; } }
+  section { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+  section > h2 { margin: 0; padding: 14px 18px 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  .col { display: grid; gap: 20px; }
+
+  /* ── conversation ── */
+  #feed { height: min(72vh, 760px); overflow-y: auto; padding: 14px 18px 18px; display: flex; flex-direction: column; gap: 10px; scroll-behavior: smooth; }
+  .empty { color: var(--faint); padding: 18px; text-align: center; }
+  .msg { max-width: 92%; padding: 9px 13px; border-radius: 14px; background: var(--raised); overflow-wrap: anywhere; }
+  .msg.you { align-self: flex-end; background: #25303d; border-bottom-right-radius: 4px; }
+  .msg.you.ignored { background: transparent; border: 1px dashed var(--line); color: var(--faint); }
+  .msg.buddy { align-self: flex-start; border-bottom-left-radius: 4px; }
+  .msg.acted { color: var(--muted); font-style: italic; }
+  .meta { display: flex; gap: 8px; align-items: center; margin-top: 5px; font-size: 11.5px; color: var(--muted); flex-wrap: wrap; }
+  .line { align-self: stretch; display: flex; gap: 8px; align-items: baseline; font-size: 12.5px; color: var(--muted); padding: 1px 4px; }
+  .line b { color: var(--text); font-weight: 500; }
+  .line time, .meta time { color: var(--faint); font-variant-numeric: tabular-nums; }
+  .line.warn b { color: var(--warn); }
+  .tag { padding: 0 7px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); font-size: 11px; color: var(--muted); }
+
+  /* ── tasks ── */
+  #tasks { padding: 12px 14px 14px; display: grid; gap: 10px; }
+  .task { background: var(--raised); border-radius: 12px; padding: 12px 14px; border: 1px solid transparent; }
+  .task.needs_approval { border-color: var(--warn); }
+  .task header { all: unset; display: flex; gap: 10px; align-items: baseline; }
+  .task .title { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
+  .badge { font-size: 11px; padding: 1px 8px; border-radius: 999px; background: var(--bg); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+  .badge.running { color: var(--claude); border-color: var(--claude); }
+  .badge.needs_approval { color: var(--warn); border-color: var(--warn); }
+  .badge.done { color: var(--ok); border-color: var(--ok); }
+  .badge.failed, .badge.cancelled { color: var(--bad); border-color: var(--bad); }
+  .doing { color: var(--muted); margin-top: 4px; font-size: 13px; overflow-wrap: anywhere; }
+  .facts { display: flex; gap: 12px; margin-top: 6px; font-size: 12px; color: var(--faint); flex-wrap: wrap; }
+  .ask { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--warn) 14%, var(--raised)); }
+  .ask p { margin: 0 0 8px; }
+  .btns { display: flex; gap: 8px; }
+  .btn { padding: 6px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--surface); }
+  .btn:hover { background: #2a2b2f; }
+  .btn.go { background: var(--claude); border-color: var(--claude); color: #06121f; font-weight: 600; }
+  .btn.go:hover { background: #5aa5f2; }
+  .btn.small { padding: 2px 10px; font-size: 12px; }
+  details { margin-top: 8px; color: var(--muted); font-size: 12.5px; }
+  details summary { cursor: pointer; }
+  details ol { margin: 6px 0 0; padding-left: 20px; }
+  details pre { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.45 ui-monospace, Consolas, monospace; color: var(--text); }
+
+  /* ── insights ── */
+  .range { display: inline-flex; gap: 2px; background: var(--bg); border-radius: 8px; padding: 2px; }
+  .range button { background: none; border: 0; padding: 3px 11px; border-radius: 6px; color: var(--muted); font-size: 12px; text-transform: none; letter-spacing: 0; }
+  .range button[aria-pressed="true"] { background: var(--raised); color: var(--text); }
+  #insights { padding: 14px 18px 18px; display: grid; gap: 18px; transition: opacity .2s; }
+  #insights.loading { opacity: .55; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; }
+  .tile { background: var(--raised); border-radius: 12px; padding: 10px 14px; }
+  .tile .n { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.15; }
+  .tile .l { color: var(--muted); font-size: 12px; }
+  .chart h3 { margin: 0 0 2px; font-size: 13.5px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+  .chart p { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+  svg text { fill: var(--muted); font-size: 11px; font-family: inherit; }
+  svg .grid { stroke: var(--line); stroke-width: 1; }
+  svg .hit { fill: transparent; cursor: default; }
+  svg .hit:hover + rect, svg g:hover > rect.mark { filter: brightness(1.2); }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+  th { color: var(--muted); font-weight: 500; }
+  .stack { display: flex; height: 22px; gap: 2px; border-radius: 6px; overflow: hidden; }
+  .stack div { min-width: 3px; }
+  .stackl { display: flex; gap: 2px; font-size: 11.5px; color: var(--muted); margin-top: 4px; }
+  .stackl div { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 3px; }
+  .stackl b { color: var(--text); font-weight: 500; }
+
+  /* ── tooltip and search drawer ── */
+  #tip { position: fixed; z-index: 20; pointer-events: none; background: #2a2b2f; border: 1px solid #3a3b40; border-radius: 8px; padding: 6px 10px; font-size: 12px; display: none; max-width: 260px; }
+  #tip strong { font-weight: 600; font-size: 13px; display: block; }
+  #drawer { position: fixed; inset: 64px 0 0 0; z-index: 4; display: none; justify-content: center; padding: 18px; background: color-mix(in srgb, var(--bg) 70%, transparent); backdrop-filter: blur(4px); }
+  #drawer.open { display: flex; }
+  #drawer .panel { width: min(760px, 100%); max-height: 100%; overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 18px 18px; align-self: flex-start; }
+  #drawer h4 { margin: 16px 0 6px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  #drawer .hitrow { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  #drawer .hitrow small { color: var(--faint); display: block; }
+  #toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--raised); border: 1px solid var(--line); border-radius: 10px; padding: 8px 16px; display: none; z-index: 30; }
+</style>
+</head>
+<body>
+<header>
+  <div class="who">
+    <div class="orb" id="orb" data-s="idle" aria-hidden="true"></div>
+    <div>
+      <div class="state" id="state" role="status" aria-live="polite">Connecting…</div>
+      <div class="sub" id="sub">&nbsp;</div>
+      <div class="meter" aria-hidden="true"><i id="level"></i></div>
+    </div>
+  </div>
+  <div class="search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input id="q" type="search" placeholder="Search what Buddy remembers and the tasks it ran…" aria-label="Search memory and tasks" autocomplete="off">
+  </div>
+  <div class="right" id="chips"></div>
+</header>
+
+<div id="drawer"><div class="panel" id="results"></div></div>
+
+<main>
+  <section>
+    <h2>Conversation <span class="sub" id="turns"></span></h2>
+    <div id="feed" tabindex="0" aria-label="Conversation and activity"></div>
+  </section>
+
+  <div class="col">
+    <section>
+      <h2>Tasks <span class="sub" id="taskcount"></span></h2>
+      <div id="tasks"></div>
+    </section>
+
+    <section>
+      <h2>Insights
+        <span class="range" role="group" aria-label="Time range">
+          <button data-days="1" aria-pressed="false">24 h</button>
+          <button data-days="7" aria-pressed="true">7 days</button>
+          <button data-days="30" aria-pressed="false">30 days</button>
+        </span>
+      </h2>
+      <div id="insights"></div>
+    </section>
+  </div>
+</main>
+<div id="tip" role="tooltip"></div>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+// Everything that comes from Buddy (speech, task results, memory) is untrusted text: it only ever goes in through
+// textContent, never innerHTML.
+const $ = (id) => document.getElementById(id);
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (k === "class") el.className = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+const NS = "http://www.w3.org/2000/svg";
+function s(tag, props, ...kids) {
+  const el = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(props || {})) el.setAttribute(k, v);
+  for (const kid of kids.flat()) if (kid != null) el.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+
+const S = { name: "Buddy", state: "idle", tasks: new Map(), pendingTokens: null, ins: null, days: 7, live: false, info: {}, facts: [], turns: 0, started: Date.now() };
+const STATE_TEXT = { idle: "Listening", hearing: "Hearing you", thinking: "Thinking", speaking: "Speaking" };
+
+// ── formatting ──
+const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+const secs = (ms) => (ms == null ? "–" : ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(ms < 10000 ? 2 : 1)} s`);
+const k = (n) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`);
+const dur = (s) => (s < 90 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`);
+const money = (v) => (v == null ? "" : `$${v < 0.01 ? v.toFixed(4) : v.toFixed(2)}`);
+
+// ── header ──
+function renderHeader() {
+  $("orb").dataset.s = S.state;
+  $("state").textContent = S.live ? STATE_TEXT[S.state] || S.state : "Reconnecting…";
+  const running = [...S.tasks.values()].filter((t) => t.status === "running" || t.status === "needs_approval").length;
+  const waiting = [...S.tasks.values()].filter((t) => t.status === "needs_approval").length;
+  $("sub").textContent = waiting ? `${waiting} task${waiting > 1 ? "s" : ""} waiting for your OK`
+    : running ? `${running} task${running > 1 ? "s" : ""} running in the background` : `Say “Hey ${S.name}, …”`;
+  const i = S.info, c = [];
+  c.push(h("span", { class: "chip", title: S.live ? "Connected" : "Disconnected" }, h("i", { class: "dot " + (S.live ? "on" : "") }), S.live ? "live" : "offline"));
+  if (i.brain) c.push(h("span", { class: "chip", title: "Model that talks with you" }, "Voice ", i.brain.replace("claude-", "")));
+  if (i.worker) c.push(h("span", { class: "chip", title: "Model that does the work (deep: " + (i.deep || "–") + ")" }, "Worker ", i.worker.replace("claude-", "")));
+  if (i.desktop) c.push(h("span", { class: "chip", title: "Buddy can see the screen and use mouse and keyboard" }, "Desktop on"));
+  $("chips").replaceChildren(...c);
+}
+
+// ── conversation feed ──
+const feed = $("feed");
+let stick = true;
+feed.addEventListener("scroll", () => { stick = feed.scrollTop + feed.clientHeight >= feed.scrollHeight - 40; });
+function add(node) {
+  if (feed.querySelector(".empty")) feed.replaceChildren();
+  feed.append(node);
+  while (feed.children.length > 300) feed.firstChild.remove();
+  if (stick) feed.scrollTop = feed.scrollHeight;
+}
+function showEmpty() { feed.replaceChildren(h("div", { class: "empty" }, `Nothing yet. Say “Hey ${S.name}, what time is it?”`)); }
+
+function routeMeta(ev, tokens) {
+  const meta = h("div", { class: "meta" });
+  if (ev.path === "fast") {
+    meta.append(h("span", { class: "tag" }, h("i", { class: "dot local" }), " local · ", ev.via || "answer"), h("span", {}, secs(ev.ms)), h("span", {}, "0 tokens"));
+  } else {
+    meta.append(h("span", { class: "tag" }, h("i", { class: "dot claude" }), " Claude"), h("span", {}, secs(ev.ms)));
+    if (tokens) meta.append(h("span", { title: `${tokens.new_input} new, ${tokens.cached_input} cached, ${tokens.output} out` }, `${k(tokens.new_input + tokens.cached_input + tokens.output)} tokens`));
+  }
+  meta.append(h("time", {}, clock(ev.t)));
+  return meta;
+}
+
+function line(ev, cls, ...parts) { return h("div", { class: "line " + (cls || "") }, h("time", {}, clock(ev.t)), h("span", {}, ...parts)); }
+
+function onEvent(ev, replay) {
+  switch (ev.kind) {
+    case "state": S.state = ev.state; renderHeader(); break;
+    case "level": $("level").style.width = Math.round(ev.v * 100) + "%"; $("orb").style.setProperty("--lvl", ev.v); break;
+    case "heard":
+      add(h("div", { class: "msg you" + (ev.awake ? "" : " ignored"), title: ev.awake ? "" : "No wake phrase, so Buddy ignored this" }, ev.text));
+      if (ev.awake) { S.turns++; $("turns").textContent = `${S.turns} turn${S.turns > 1 ? "s" : ""} this session`; }
+      break;
+    case "tokens": S.pendingTokens = ev; break;
+    case "route": {
+      const tokens = ev.path === "fast" ? null : S.pendingTokens; S.pendingTokens = null;
+      const said = (ev.said || "").trim();
+      add(h("div", { class: "msg buddy" + (said ? "" : " acted") }, said || "(did something instead of speaking)", routeMeta(ev, tokens)));
+      if (!replay) scheduleInsights();
+      break;
+    }
+    case "announce": add(line(ev, "", h("b", {}, "Said unprompted: "), ev.said)); break;
+    case "desktop": add(line(ev, "", h("span", { class: "tag" }, "screen"), " ", h("b", {}, ev.action.replace("_", " ")), ev.detail ? " " + ev.detail : "")); break;
+    case "task": onTask(ev); break;
+    case "step": {
+      const t = S.tasks.get(ev.id); if (!t) break;
+      (t.steps ||= []).push({ t: ev.t, tool: ev.tool, detail: ev.detail }); t.doing = ev.detail; renderTasks(); break;
+    }
+  }
+}
+
+// ── tasks ──
+function onTask(ev) {
+  const t = S.tasks.get(ev.id) || { id: ev.id, status: "running", started: ev.t * 1000, steps: [] };
+  S.tasks.set(ev.id, t);
+  const prev = t.status;
+  for (const key of ["model", "cwd", "instructions", "result", "cost_usd", "doing"]) if (ev[key] != null) t[key] = ev[key];
+  if (ev.status) t.status = ev.status;
+  if (ev.status === "needs_approval") t.ask = ev.doing;
+  else if (ev.status && ev.status !== "needs_approval") t.ask = null;
+  if (ev.seconds != null) t.finished = ev.t * 1000;
+  if (prev !== t.status) {
+    const label = { running: "started", needs_approval: "needs your OK", done: "finished", failed: "failed", cancelled: "cancelled" }[t.status] || t.status;
+    if (!(prev === "needs_approval" && t.status === "running") && !(ev.status === "running" && prev === "running" && t.steps.length)) {
+      add(line(ev, t.status === "needs_approval" || t.status === "failed" ? "warn" : "", h("b", {}, `Task ${t.id} ${label}`), t.model ? ` · ${t.model.replace("claude-", "")}` : "", ev.seconds != null ? ` · ${dur(ev.seconds)}` : "", ev.cost_usd ? ` · ${money(ev.cost_usd)}` : ""));
+    }
+  }
+  renderTasks(); renderHeader();
+}
+
+async function act(id, action) {
+  try {
+    const r = await fetch(`/api/tasks/${id}/${action}`, { method: "POST", headers: { "X-Buddy": "1" } });
+    const j = await r.json();
+    toast(j.ok ? (action === "approve" ? "Approved." : action === "deny" ? "Denied." : "Cancelled.") : "That request already expired.");
+  } catch { toast("Couldn't reach Buddy."); }
+}
+
+function renderTasks() {
+  const list = [...S.tasks.values()].sort((a, b) => b.id - a.id);
+  $("taskcount").textContent = list.length ? `${list.length} this session` : "";
+  if (!list.length) { $("tasks").replaceChildren(h("div", { class: "empty" }, "No tasks yet. Ask Buddy to read, research or change something.")); return; }
+  const open = new Set([...document.querySelectorAll("#tasks details[open]")].map((d) => d.dataset.k));
+  $("tasks").replaceChildren(...list.map((t) => {
+    const live = t.status === "running" || t.status === "needs_approval";
+    const card = h("div", { class: "task " + t.status },
+      h("header", {}, h("span", { class: "title" }, (t.instructions || `Task ${t.id}`).slice(0, 110)), h("span", { class: "badge " + t.status }, t.status.replace("_", " "))),
+      h("div", { class: "doing" }, live ? (t.doing || "starting up") : ""),
+      h("div", { class: "facts" },
+        h("span", { "data-start": live ? t.started : "", "data-end": t.finished || "" }, ""),
+        t.model && h("span", {}, t.model.replace("claude-", "")), t.cwd && h("span", { title: t.cwd }, t.cwd.split(/[\\/]/).pop()),
+        t.cost_usd != null && h("span", {}, money(t.cost_usd)), t.steps?.length ? h("span", {}, `${t.steps.length} steps`) : null));
+    if (t.status === "needs_approval") {
+      card.append(h("div", { class: "ask" }, h("p", {}, "Wants to ", h("b", {}, t.ask || "do something")),
+        h("div", { class: "btns" }, h("button", { class: "btn go", onclick: () => act(t.id, "approve") }, "Approve"), h("button", { class: "btn", onclick: () => act(t.id, "deny") }, "Deny"))));
+    } else if (live) {
+      card.append(h("div", { class: "btns", style: "margin-top:8px" }, h("button", { class: "btn small", onclick: () => act(t.id, "cancel") }, "Cancel task")));
+    }
+    if (t.steps?.length) card.append(details(`s${t.id}`, "What it did", h("ol", {}, t.steps.slice(-30).map((x) => h("li", {}, x.detail))), open));
+    if (t.result) card.append(details(`r${t.id}`, "Result", h("pre", {}, t.result), open, !live));
+    return card;
+  }));
+  tick();
+}
+function details(key, label, body, open, force) {
+  const d = h("details", { "data-k": key }, h("summary", {}, label), body);
+  if (open.has(key) || (force && !open.size && key.startsWith("r"))) d.open = true;
+  return d;
+}
+function tick() {
+  for (const el of document.querySelectorAll("[data-start]")) {
+    const st = Number(el.dataset.start), en = Number(el.dataset.end);
+    if (st) el.textContent = dur((Date.now() - st) / 1000) + " running";
+    else if (en && el.parentElement) { const t = [...S.tasks.values()].find((x) => x.finished === en); if (t) el.textContent = "took " + dur((en - t.started) / 1000); }
+  }
+}
+setInterval(tick, 1000);
+
+// ── insights ──
+let insTimer = null, insBusy = false;
+function scheduleInsights() { clearTimeout(insTimer); insTimer = setTimeout(loadInsights, 2500); }
+async function loadInsights() {
+  if (insBusy) return; insBusy = true; $("insights").classList.add("loading");
+  try { const r = await fetch(`/api/insights?days=${S.days}`); if (r.ok) { S.ins = await r.json(); renderInsights(); } } catch {}
+  $("insights").classList.remove("loading"); insBusy = false;
+}
+document.querySelectorAll(".range button").forEach((b) => b.addEventListener("click", () => {
+  S.days = Number(b.dataset.days);
+  document.querySelectorAll(".range button").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  loadInsights();
+}));
+
+const tip = $("tip");
+function showTip(e, title, rows) {
+  tip.replaceChildren(h("strong", {}, title), ...rows.map((r) => h("div", {}, r)));
+  tip.style.display = "block";
+  const w = tip.offsetWidth, x = Math.min(e.clientX + 14, innerWidth - w - 10);
+  tip.style.left = x + "px"; tip.style.top = Math.max(8, e.clientY - tip.offsetHeight - 12) + "px";
+}
+const hideTip = () => (tip.style.display = "none");
+
+function chartCard(title, sub, svg, legend, rows, head) {
+  let table = false;
+  const body = h("div", {}), btn = h("button", { class: "btn small", "aria-pressed": "false" }, "Table");
+  const show = () => body.replaceChildren(...(table ? [tableOf(head, rows)] : legend ? [svg, legend] : [svg]));
+  btn.addEventListener("click", () => { table = !table; btn.setAttribute("aria-pressed", String(table)); btn.textContent = table ? "Chart" : "Table"; show(); });
+  show();
+  return h("div", { class: "chart" }, h("h3", {}, title, btn), h("p", {}, sub), body);
+}
+function tableOf(head, rows) {
+  return h("table", {}, h("thead", {}, h("tr", {}, head.map((c) => h("th", {}, c)))), h("tbody", {}, rows.map((r) => h("tr", {}, r.map((c) => h("td", {}, c))))));
+}
+const legendOf = (items) => h("div", { class: "legend" }, items.map(([c, t]) => h("span", {}, h("i", { style: `background:${c}` }), t)));
+
+function renderInsights() {
+  const d = S.ins; if (!d) return;
+  const el = [];
+  const tok = d.tokens, perClaude = d.claude ? Math.round((tok.new + tok.cached + tok.out) / d.claude) : 0;
+  el.push(h("div", { class: "tiles" },
+    tile(d.replies, "replies"),
+    tile(d.fast_share + "%", "answered locally, 0 tokens"),
+    tile(secs(d.latency.fast.p50), "median local reply"),
+    tile(secs(d.latency.claude.p50), "median Claude reply"),
+    tile(k(tok.new + tok.cached + tok.out), `tokens (${k(perClaude)} per Claude reply)`),
+    tile(d.tasks.finished, `tasks done${d.tasks.cost_usd ? " · " + money(d.tasks.cost_usd) : ""}`)));
+  el.push(latencyChart(d));
+  if (d.stages.length) el.push(stageChart(d));
+  if (d.per_day.length) el.push(dayChart(d));
+  const acts = Object.entries(d.actions).sort((a, b) => b[1] - a[1]);
+  if (acts.length) el.push(h("div", { class: "chart" }, h("h3", {}, "What Buddy did on screen"), h("p", {}, acts.map(([a, n]) => `${a.replace("_", " ")} ${n}`).join(" · "))));
+  $("insights").replaceChildren(...el);
+}
+const tile = (n, l) => h("div", { class: "tile" }, h("div", { class: "n" }, n), h("div", { class: "l" }, l));
+
+function latencyChart(d) {
+  const rec = d.recent.filter((r) => r.ms != null);
+  const W = 640, H = 170, L = 38, B = 22, T = 8, R = 6;
+  if (!rec.length) return h("div", { class: "chart" }, h("h3", {}, "First word, per reply"), h("p", {}, "Nothing to plot yet."));
+  const max = Math.max(...rec.map((r) => r.ms), 500) * 1.1;
+  const y = (v) => T + (H - T - B) * (1 - v / max);
+  const bw = (W - L - R) / rec.length;
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img", "aria-label": "Time to first word for each recent reply" });
+  for (const f of [0, 0.5, 1]) {
+    const v = (max / 1.1) * f;
+    svg.append(s("line", { class: "grid", x1: L, x2: W - R, y1: y(v), y2: y(v) }), s("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, v === 0 ? "0" : secs(v)));
+  }
+  rec.forEach((r, i) => {
+    const x = L + i * bw, top = y(r.ms), hgt = Math.max(3, H - B - top);
+    const g = s("g", { tabindex: 0 });
+    g.append(s("rect", { class: "hit", x, y: T, width: bw, height: H - T - B }),
+      s("rect", { class: "mark", x: x + 1, y: H - B - hgt, width: Math.max(2, bw - 2), height: hgt, rx: 2, fill: r.path === "fast" ? "var(--local)" : "var(--claude)" }));
+    const rows = [r.path === "fast" ? `Local (${r.via || "answer"}), 0 tokens` : `Claude${r.new != null ? ", " + k(r.new + r.cached + r.out) + " tokens" : ""}`, clock(r.t)];
+    g.addEventListener("pointermove", (e) => showTip(e, secs(r.ms), rows)); g.addEventListener("pointerleave", hideTip);
+    g.addEventListener("focus", () => { const b = g.getBoundingClientRect(); showTip({ clientX: b.left, clientY: b.top }, secs(r.ms), rows); }); g.addEventListener("blur", hideTip);
+    svg.append(g);
+  });
+  svg.append(s("line", { x1: L, x2: W - R, y1: H - B, y2: H - B, stroke: "var(--faint)" }));
+  const rows = rec.map((r) => [clock(r.t), r.path === "fast" ? "Local" : "Claude", secs(r.ms), r.new != null ? k(r.new + r.cached + r.out) : "–"]);
+  return chartCard("First word, per reply", "How long you waited before Buddy started speaking, most recent on the right.", svg,
+    legendOf([["var(--claude)", "Claude"], ["var(--local)", "Local (no model)"]]), rows, ["Time", "Path", "First word", "Tokens"]);
+}
+
+function stageChart(d) {
+  const order = ["turn end", "speech-to-text", "claude", "voice"];
+  const parts = [...d.stages].sort((a, b) => (order.indexOf(a.label) + 99) % 99 - (order.indexOf(b.label) + 99) % 99);
+  const total = parts.reduce((a, p) => a + p.secs, 0) || 1, ramp = ["--ramp-1", "--ramp-2", "--ramp-3", "--ramp-4"];
+  const bar = h("div", {}), stack = h("div", { class: "stack", role: "img", "aria-label": "Average time per stage" }), labels = h("div", { class: "stackl" });
+  parts.forEach((p, i) => {
+    const seg = h("div", { style: `flex:${p.secs};background:var(${ramp[i % 4]})`, tabindex: 0 });
+    const rows = [`${Math.round((100 * p.secs) / total)}% of the wait`, `${p.n} replies`];
+    seg.addEventListener("pointermove", (e) => showTip(e, `${p.label} ${secs(p.secs * 1000)}`, rows)); seg.addEventListener("pointerleave", hideTip);
+    stack.append(seg); labels.append(h("div", { style: `flex:${p.secs}`, title: p.label }, h("b", {}, p.label), " ", secs(p.secs * 1000)));
+  });
+  bar.append(stack, labels);
+  return chartCard("Where the wait goes", `Average of your last ${Math.max(...parts.map((p) => p.n))} repl${Math.max(...parts.map((p) => p.n)) === 1 ? "y" : "ies"}, ${secs(total * 1000)} end to end.`, bar, null,
+    parts.map((p) => [p.label, secs(p.secs * 1000), Math.round((100 * p.secs) / total) + "%"]), ["Stage", "Average", "Share"]);
+}
+
+function dayChart(d) {
+  const rows = d.per_day, W = 640, H = 150, L = 30, B = 22, T = 8, R = 6;
+  const max = Math.max(...rows.map((r) => r.fast + r.claude), 4), y = (v) => T + (H - T - B) * (1 - v / max), bw = (W - L - R) / Math.max(rows.length, 7);
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img", "aria-label": "Replies per day, split by Claude and local" });
+  for (const f of [0, 1]) svg.append(s("line", { class: "grid", x1: L, x2: W - R, y1: y(max * f), y2: y(max * f) }), s("text", { x: L - 6, y: y(max * f) + 4, "text-anchor": "end" }, Math.round(max * f)));
+  rows.forEach((r, i) => {
+    const x = L + i * bw + 2, w = Math.max(4, bw - 4), g = s("g", { tabindex: 0 });
+    g.append(s("rect", { class: "hit", x: x - 2, y: T, width: bw, height: H - T - B }));
+    const c = (H - B) - y(r.claude), f = (H - B) - y(r.fast);
+    if (r.claude) g.append(s("rect", { class: "mark", x, y: H - B - c, width: w, height: c, rx: 2, fill: "var(--claude)" }));
+    if (r.fast) g.append(s("rect", { class: "mark", x, y: H - B - c - f - (r.claude ? 2 : 0), width: w, height: f, rx: 2, fill: "var(--local)" }));
+    const rowsT = [`Claude ${r.claude}`, `Local ${r.fast}`, `${k(r.new + r.cached + r.out)} tokens`];
+    g.addEventListener("pointermove", (e) => showTip(e, r.day, rowsT)); g.addEventListener("pointerleave", hideTip);
+    g.addEventListener("focus", () => { const b = g.getBoundingClientRect(); showTip({ clientX: b.left, clientY: b.top }, r.day, rowsT); }); g.addEventListener("blur", hideTip);
+    svg.append(g, s("text", { x: x + w / 2, y: H - 6, "text-anchor": "middle" }, r.day.slice(5)));
+  });
+  return chartCard("Replies per day", "More local answers means fewer tokens and a faster reply.", svg,
+    legendOf([["var(--claude)", "Claude"], ["var(--local)", "Local (no model)"]]),
+    rows.map((r) => [r.day, r.claude, r.fast, k(r.new + r.cached + r.out)]), ["Day", "Claude", "Local", "Tokens"]);
+}
+
+// ── search ──
+let searchTimer = null;
+const drawer = $("drawer");
+$("q").addEventListener("input", (e) => { clearTimeout(searchTimer); const q = e.target.value.trim(); if (!q) return closeDrawer(); searchTimer = setTimeout(() => search(q), 300); });
+$("q").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.target.value = ""; closeDrawer(); } });
+drawer.addEventListener("click", (e) => { if (e.target === drawer) closeDrawer(); });
+function closeDrawer() { drawer.classList.remove("open"); }
+async function search(q) {
+  let j; try { const r = await fetch("/api/search?q=" + encodeURIComponent(q)); j = await r.json(); } catch { return toast("Search failed."); }
+  const out = [];
+  const group = (title, items, render) => { if (items.length) out.push(h("h4", {}, title), ...items.map(render)); };
+  group("What Buddy knows", j.facts, (f) => h("div", { class: "hitrow" }, f));
+  group("Memories", j.memories, (m) => h("div", { class: "hitrow" }, m.memory, h("small", {}, `${m.kind} · match ${m.score}`)));
+  group("Tasks", j.tasks, (t) => h("div", { class: "hitrow" }, t.instructions, h("small", {}, `Task ${t.task_id} · ${t.status} · ${t.model || ""}`), t.result ? h("details", {}, h("summary", {}, "Result"), h("pre", {}, t.result)) : null));
+  if (!out.length) out.push(h("div", { class: "empty" }, `Nothing found for “${q}”.`));
+  $("results").replaceChildren(...out); drawer.classList.add("open");
+}
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => (t.style.display = "none"), 2200); }
+
+// ── connection ──
+function connect() {
+  const ws = new WebSocket(`ws://${location.host}/ws`);
+  ws.onopen = () => { S.live = true; renderHeader(); };
+  ws.onclose = () => { S.live = false; renderHeader(); setTimeout(connect, 1500); };
+  ws.onmessage = (m) => {
+    const msg = JSON.parse(m.data);
+    if (msg.type === "snapshot") {
+      S.name = msg.name; S.info = msg.info || {}; S.state = msg.state; S.facts = msg.facts; S.ins = msg.insights; S.turns = 0; S.pendingTokens = null;
+      document.title = S.name; S.tasks = new Map();
+      for (const t of msg.tasks) S.tasks.set(t.task_id, { id: t.task_id, status: t.status, doing: t.doing, model: t.model, instructions: t.instructions, cwd: t.cwd, cost_usd: t.cost_usd, result: t.result, ask: t.waiting_for_approval_of, steps: [], started: Date.now() - t.seconds * 1000, finished: ["running", "needs_approval"].includes(t.status) ? null : Date.now() });
+      feed.replaceChildren(); stick = true;
+      for (const ev of msg.events) onEvent(ev, true);
+      if (!feed.children.length) showEmpty();
+      renderHeader(); renderTasks(); renderInsights();
+    } else if (msg.type === "event") onEvent(msg.event, false);
+  };
+}
+showEmpty(); renderHeader(); renderTasks(); connect();
+</script>
+</body>
+</html>

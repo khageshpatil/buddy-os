@@ -1,0 +1,132 @@
+# Buddy OS real-time voice layer (`buddy talk`): every switch lives here.
+# Claude runs on your Claude Code login. Cloud speech keys (optional) go in the Buddy OS .env file.
+
+assistant_name = "Buddy"
+
+[brain]
+# The conversational layer. It talks, and hands real work to Claude Code.
+# Runs through Claude Code on your Claude (Pro) login: no API key, no separate bill.
+# claude-haiku-5-5 starts speaking sooner (~1-2 s measured); claude-opus-5-5 is smarter but slower to start.
+model = "claude-haiku-5-5"
+effort = "low"            # low keeps thinking short, so the first word comes sooner
+
+[activation]
+# "wakephrase": say "Hey Buddy, ..." (heard in the transcript, so any name works).
+#               Follow-ups need no wake phrase for followup_seconds.
+# "wakeword":   an audio wake-word model listens instead. Cheaper on CPU, but openWakeWord only
+#               ships models for a few phrases (hey_jarvis, alexa, hey_mycroft, hey_rhasspy).
+# "always":     every utterance is a command (use headphones so it can't hear itself).
+mode = "wakephrase"
+wake_phrases = ["hey buddy", "hi buddy", "ok buddy", "okay buddy", "buddy"]
+followup_seconds = 10
+chime = true              # short beep the moment it wakes up
+wakeword_model = "hey_jarvis"   # only for mode = "wakeword"
+wakeword_threshold = 0.5
+
+[ui]
+# Full-screen ASCII-art face in the terminal. false = plain log output.
+enabled = true
+
+[audio]
+# "default": the standard Windows path (MME, ~93 ms buffer). Clean on this PC.
+# "wasapi": Windows' low-latency path (~23 ms buffer), but on this PC's Realtek driver it sounds crumbled
+#           and noisy (A/B listening test 2026-12-18: WASAPI clips crumbled at 40 and 100 ms chunks, MME clean).
+# Bluetooth speakers add their own ~0.15-0.25 s on top; wired audio avoids that.
+output_api = "default"
+# Loudness of Buddy's voice: a multiplier on the audio (1.0 = as generated, which is fairly quiet:
+# speech averages about -20 dBFS). Peaks above full scale are clipped, so stay at 2.5 or below.
+volume = 1.8
+# Size of the pieces audio is handed to the speaker in. If the voice crackles, stutters or breaks
+# up, raise this (80-100); lower values start speaking a few milliseconds sooner.
+chunk_ms = 60
+
+[speech]
+# Speech-to-text: "moonshine" (local CPU, fastest local) | "whisper" (local, GPU or CPU)
+#                 | "deepgram" (cloud Flux: streams while you talk and detects end of turn itself)
+stt = "moonshine"
+# Text-to-speech: "pocket" (local, streams on CPU) | "piper" (local, fastest, robotic)
+#                 | "kokoro" (local, slow on CPU) | "cartesia" (cloud, fastest natural voice)
+tts = "pocket"
+
+# Measured on this PC (Ryzen 5 5600H, CPU only), run bench_speech.py to re-check:
+#   STT   moonshine 280-480 ms per utterance | whisper distil-small.en (CPU) ~2400 ms
+#   TTS   pocket 140-260 ms to first audio | piper 70-250 ms | kokoro 640-2500 ms
+whisper_model = "distil-small.en"
+whisper_device = "cpu"    # "cuda" needs CUDA 12 + cuDNN 9 DLLs on PATH
+# Voices differ in how much silence they generate before the first word (measured, time to first sound):
+#   alba 222 ms | charles 270 ms | paul 307 ms | peter_yearsley 338 ms | jane 374 ms | michael 423 ms | george 636 ms
+pocket_voice = "charles"
+piper_voice = "en_GB-alan-medium"
+kokoro_voice = "bm_george" # British male; others: am_michael, af_heart, bf_emma ...
+cartesia_voice_id = ""    # pick one at play.cartesia.ai; empty uses the library default
+
+[turns]
+# How long a pause must be before Jarvis decides you stopped talking.
+# Smart Turn listens to *how* you stopped (falling tone vs. mid-sentence) so this can be short.
+vad_stop_seconds = 0.2
+smart_turn = true
+# Longest silence Smart Turn will wait when it thinks you are not finished yet (pipecat's default is 3 s,
+# which made some replies stall ~2.8 s). Lower = snappier but may cut you off mid-thought; 1.0-1.5 is sane.
+smart_turn_max_silence = 1.2
+
+[worker]
+# Claude Code, run through the Claude Agent SDK, does the actual work in the background.
+# Token cost (measured 2026-12-18, one trivial call): the full Claude Code prompt + all your plugins and
+# connectors = ~31k tokens on EVERY model call of a task; lean mode below = ~7.5k.
+model = "claude-sonnet-5-5"        # everyday tasks
+deep_model = "claude-opus-5-5"     # only when you say "think hard" / ask for deep work (brain passes deep=true)
+effort = "medium"                  # low | medium | high | max; your global Claude settings say "high"
+lean = true                        # true: own short prompt + only the `tools` below. false: full Claude Code prompt
+tools = ["Read", "Grep", "Glob", "Edit", "Write", "Bash", "WebSearch", "WebFetch"]
+project_settings = false           # true: also load the project's own CLAUDE.md and .claude/settings.json
+default_project_dir = "D:\\Projects"   # "BetterDev" resolves to D:\Projects\BetterDev
+permission_mode = "acceptEdits"        # file edits in the project are auto-approved; commands ask by voice
+max_turns = 30                         # model calls per task (was 80)
+max_budget_usd = 3.0                   # hard stop per task. On a Claude plan this is notional API-price value
+approval_timeout_seconds = 120
+# Commands that run without asking (no chaining or redirects allowed).
+auto_approve_bash_prefixes = [
+  "git status", "git diff", "git log", "git branch", "ls", "dir", "pwd",
+  "python --version", "node --version", "npm ls", "pip list",
+]
+
+[fastpath]
+# Answered locally, no Claude call, so zero tokens and ~0.3 s: yes/no to an approval, "cancel the task",
+# "how is the task going", "what time is it", "open notepad", "thanks", a bare "Hey Buddy".
+# Anything that doesn't match exactly still goes to Claude.
+enabled = true
+# Task results and approval questions are spoken as the worker wrote them instead of being re-worded by Claude.
+direct_announcements = true
+
+[apps]
+# Instant launches that skip Claude Code: "open notepad" -> notepad.exe
+notepad = "notepad.exe"
+calculator = "calc.exe"
+explorer = "explorer.exe"
+vscode = "code"
+
+[desktop]
+# Buddy's eyes and hands: look at the screen, click, type, move windows between monitors, open any app.
+# Screenshots go to Claude (your Claude Code login) only when you ask Buddy to look at something.
+enabled = true
+allow_input = true        # false: Buddy can look, move windows and open apps, but not click or type
+screenshot_width = 1280   # smaller = fewer tokens per look (about 1.3k at 1280 wide)
+jpeg_quality = 70
+
+[dashboard]
+# A local web page that shows what Buddy is doing: live state, conversation, tasks (with Approve / Deny
+# buttons), where the time and tokens go, and a search over what Buddy remembers.
+# It listens on this PC only. The server always runs with Buddy; `window` decides what you see:
+#   "app"  = its own app-style window (own taskbar button, no tabs), opened at start. Default.
+#   "tab"  = a tab in your default browser, opened at start
+#   "none" = nothing opens by itself; say "Hey Buddy, open the dashboard" or use the link in the log
+enabled = true
+port = 8765
+window = "app"
+start_minimized = true    # starts in the taskbar so it never covers your work; click it when you want to look
+
+[memory]
+# Buddy OS long-term memory, saved under BUDDY_DATA_DIR/memory (default ./data/memory).
+# Facts you tell Buddy are listed in its prompt at every start; conversations become searchable episodes.
+enabled = true
+save_conversations = true   # false: keep facts only, don't store what was said

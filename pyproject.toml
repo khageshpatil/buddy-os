@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "An open-source AI Operating System — persistent, voice-first, local-first, privacy-first."
 readme = "README.md"
 license = "Apache-2.0"
-requires-python = ">=3.12"
+requires-python = ">=3.10"
 authors = [
     { name = "Khagesh Patil", email = "khagesh@buddy-os.dev" },
 ]
@@ -18,6 +18,8 @@ classifiers = [
     "Intended Audience :: Developers",
     "License :: OSI Approved :: Apache Software License",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
@@ -29,8 +31,8 @@ dependencies = [
     # ── Core Framework ──────────────────────────────────────
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.32.0",
-    "pydantic>=2.10.0",
-    "pydantic-settings>=2.7.0",
+    "pydantic>=2.9.0",
+    "pydantic-settings>=2.5.0",
 
     # ── Async & Concurrency ────────────────────────────────
     "anyio>=4.8.0",
@@ -44,9 +46,7 @@ dependencies = [
     # ── Cache & Messaging ──────────────────────────────────
     "redis[hiredis]>=5.2.0",
 
-    # ── AI / LLM ───────────────────────────────────────────
-    "litellm>=1.55.0",
-    "tiktoken>=0.8.0",
+    # ── AI / LLM (moved to optional [llm] group) ──────────
 
     # ── Embeddings & Vector ────────────────────────────────
     "numpy>=2.1.0",
@@ -63,10 +63,30 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+llm = [
+    "litellm>=1.55.0",
+    "tiktoken>=0.8.0",
+]
 voice = [
     "livekit>=0.17.0",
     "livekit-agents>=0.12.0",
     "sounddevice>=0.5.0",
+]
+# Real-time voice layer (`buddy talk`): Pipecat pipeline, local speech models,
+# Claude through the Claude Agent SDK (Claude Code login, no API key). Python 3.11+.
+realtime-voice = [
+    "pipecat-ai[silero,local,local-smart-turn,moonshine,pocket-tts,piper,kokoro,whisper,deepgram,cartesia]==1.18.0; python_version >= '3.11'",
+    "claude-agent-sdk>=0.2.193; python_version >= '3.11'",
+    "openwakeword>=0.6.0",
+    "python-dotenv>=1.0.0",
+    # Desktop control (look at the screen, click, type, move windows, open apps) and the dashboard window
+    "pywin32>=306; sys_platform == 'win32'",
+    "psutil>=5.9.0",
+    "pillow>=10.0.0",
+]
+# NVIDIA cuBLAS for Whisper on the GPU (speech.stt = "whisper", whisper_device = "cuda").
+gpu = [
+    "nvidia-cublas-cu12>=12.4,<13",
 ]
 graph = [
     "neo4j>=5.27.0",
@@ -103,7 +123,7 @@ dev = [
     "watchfiles>=1.0.0",
 ]
 all = [
-    "buddy-os[voice,graph,local-llm,dev]",
+    "buddy-os[llm,voice,graph,local-llm,dev]",
 ]
 
 [project.urls]
@@ -123,7 +143,7 @@ packages = ["src/buddy"]
 # ── Ruff (Linter + Formatter) ──────────────────────────────
 [tool.ruff]
 src = ["src"]
-target-version = "py312"
+target-version = "py310"
 line-length = 100
 
 [tool.ruff.lint]
@@ -147,17 +167,25 @@ select = [
 ignore = [
     "S101",  # allow assert in tests
     "B008",  # allow function calls in defaults (FastAPI Depends)
+    "E501",  # Ruff's formatter is the source of truth for line wrapping
+    "TCH",   # Runtime framework annotations must remain importable by FastAPI/Pydantic
+    "RUF002", # Typography in user-facing documentation strings
+    "RUF003", # Typography in user-facing comments
+    "N801",  # Backward-compatible exception aliases in the public API
+    "N818",  # Backward-compatible exception aliases in the public API
 ]
 
 [tool.ruff.lint.isort]
 known-first-party = ["buddy"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**/*.py" = ["S101", "T20"]
+"tests/**/*.py" = ["S101", "T20", "B017", "PT011", "PT018", "N801"]
+"scripts/**/*.py" = ["T20", "E402", "B007", "B905", "S311"]  # interactive dev scripts
+"src/buddy/voice/ui.py" = ["S311"]  # random is only used to animate the ASCII face
 
 # ── MyPy ───────────────────────────────────────────────────
 [tool.mypy]
-python_version = "3.12"
+python_version = "3.10"
 strict = true
 warn_return_any = true
 warn_unused_configs = true
@@ -174,6 +202,7 @@ disallow_untyped_defs = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 addopts = [
     "-ra",
     "--strict-markers",
@@ -191,6 +220,8 @@ markers = [
 filterwarnings = [
     "error",
     "ignore::DeprecationWarning:httpx.*",
+    "ignore::pydantic.warnings.PydanticDeprecatedSince20:litellm.*",
+    "ignore::DeprecationWarning:litellm.*",
 ]
 
 # ── Coverage ───────────────────────────────────────────────
