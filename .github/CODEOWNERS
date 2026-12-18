@@ -1,0 +1,45 @@
+# CODEOWNERS
+#
+# This file defines who is responsible for reviewing changes to specific
+# parts of the repository. GitHub automatically requests a review from
+# the listed owners when a PR modifies the matching paths.
+#
+# Format: path @owner1 @owner2
+
+# ── Repository Root (catch-all) ──────────────────────────────────────────────
+*                           @khageshpatil
+
+# ── Architecture Documents ───────────────────────────────────────────────────
+/docs/architecture/         @khageshpatil
+/docs/adr/                  @khageshpatil
+/docs/rfcs/                 @khageshpatil
+
+# ── Core Kernel ───────────────────────────────────────────────────────────────
+/src/buddy/kernel/          @khageshpatil
+
+# ── Cognitive Engine ──────────────────────────────────────────────────────────
+/src/buddy/cognitive/       @khageshpatil
+
+# ── Memory Engine ────────────────────────────────────────────────────────────
+/src/buddy/memory/          @khageshpatil
+
+# ── Event Bus ────────────────────────────────────────────────────────────────
+/src/buddy/events/          @khageshpatil
+
+# ── Plugin Runtime ───────────────────────────────────────────────────────────
+/src/buddy/plugins/         @khageshpatil
+
+# ── API Layer ────────────────────────────────────────────────────────────────
+/src/buddy/api/             @khageshpatil
+
+# ── CI/CD & DevOps ──────────────────────────────────────────────────────────
+/.github/                   @khageshpatil
+/docker/                    @khageshpatil
+/Makefile                   @khageshpatil
+
+# ── Python Configuration ─────────────────────────────────────────────────────
+/pyproject.toml             @khageshpatil
+
+# ── Security Sensitive Files ─────────────────────────────────────────────────
+/SECURITY.md                @khageshpatil
+/.env.example               @khageshpatil

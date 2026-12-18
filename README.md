@@ -152,6 +152,19 @@ buddy chat
 
 ---
 
+### Talk to Buddy (real-time voice)
+
+Needs Python 3.11+ and Claude Code signed in on this PC (it uses your Claude plan, no API key):
+
+```bash
+pip install -e ".[realtime-voice]"     # add ,gpu for Whisper on an NVIDIA GPU
+buddy talk
+```
+
+Say "Hey Buddy, ..." and talk. Real work (code, files, git, web) runs in Claude Code in the
+background; Buddy asks out loud before risky commands and remembers what you tell it.
+Settings: `src/buddy/voice/voice.toml`. Design: [docs/architecture/voice-layer.html](docs/architecture/voice-layer.html).
+
 ## 🧭 Philosophy
 
 ### 1. Intelligence Over Automation
